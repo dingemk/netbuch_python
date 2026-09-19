@@ -632,18 +632,14 @@
   </script>
 
   <script>
-    // Gerätwechsel-Helper: Cache leeren / Picker erzwingen / sauber trennen
+    // Gerätewechsel-Helper: WebUSB sauber trennen. Bereits erteilte
+    // WebUSB-Berechtigungen bleiben erhalten, damit der erste Flash nach
+    // einem Reload nicht unnötig erneut den Geräte-Picker öffnet.
     window.NetbuchHW = {
       onDeviceChange(prev, next) {
-        // Wenn wir von C3 weg wechseln → WebUSB aufräumen + Cache leeren
+        // Wenn wir von C3 weg wechseln → WebUSB aufräumen.
         if (prev === 'c3' && next !== 'c3') {
           try { window.CalliopeHex?.disconnectWebUSB?.(); } catch { }
-          try { window.clearUsbPickerCache?.(); } catch { }
-        }
-        // Wenn wir zu C3 wechseln → Cache leeren und Picker beim nächsten Flash erzwingen,
-        // damit das neue Board autorisiert wird.
-        if (next === 'c3') {
-          try { window.clearUsbPickerCache?.(); } catch { }
         }
       }
     };
