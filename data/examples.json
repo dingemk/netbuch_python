@@ -140,25 +140,25 @@
     },
     {
       "file": "turtle/hindernis.py.txt",
-      "name": "SAS - Hindernis",
+      "name": "SaS - Hindernis",
       "runtime": "python",
       "image": "turtle/hindernis.png"
     },
     {
-      "file": "turtle/darts.py.txt",
-      "name": "SAS - Darts",
+      "file": "turtle/pfeilwurf4.py.txt",
+      "name": "SaS - Pfeilwurf 4",
       "runtime": "python",
       "image": "turtle/darts.png"
     },
     {
       "file": "turtle/breakout.py.txt",
-      "name": "SAS - breakout",
+      "name": "SaS - Breakout",
       "runtime": "python",
       "image": "turtle/breakout.png"
     },
     {
       "file": "turtle/windrad.py.txt",
-      "name": "SAS - Windpark",
+      "name": "SaS - Windpark",
       "runtime": "python",
       "image": "turtle/windpark.png"
     },    

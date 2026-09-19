@@ -473,6 +473,7 @@ builtins.input = __netbuch_input
     if (/(?:^|\W)(?:from\s+(?:turtle|jturtle|gturtle)\b|import\s+(?:turtle|jturtle|gturtle)\b)/i.test(t)) return true;
     if (/(?:^|\W)(?:from\s+PIL\b|import\s+PIL\b|Image\s*\.\s*open\s*\()/i.test(t)) return true; // Pillow
     if (/(?:^|\W)(?:from\s+wordcloud\b|import\s+wordcloud\b)/i.test(t)) return true;
+    if (/(?:^|\W)(?:from\s+(?:sas|sasio)\b|import\s+(?:sas|sasio)\b)/i.test(t)) return true;
 
     // 2) Turtle-APIs nur als Funktionsaufrufe (verhindert false positives)
     if (/\b(forward|backward|right|left|penup|pendown|bgcolor|speed)\s*\(/i.test(t)) return true;
@@ -612,11 +613,118 @@ builtins.input = __netbuch_input
   }
   // === /Pygame Async-Compat ===
 
+  // === SaS Async-Compat ===================================================
+  // Schüler schreiben weiterhin view.wait(ms). Nur Funktionen, die wait()
+  // benutzen (oder eine solche Funktion direkt aufrufen), werden asynchron.
+  function transformSasWaitToAsync(source) {
+    const text = String(source || "").replace(/\r\n?/g, "\n");
+    if (!/\.wait\s*\(/.test(text)) return text;
+
+    let lines = text.split("\n");
+    const indentOf = (line) => (line.match(/^[ \t]*/)?.[0] || "").replace(/\t/g, "    ").length;
+    const definitions = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(/^(\s*)(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/);
+      if (!match) continue;
+      const indent = indentOf(lines[i]);
+      let end = lines.length;
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j].trim() && indentOf(lines[j]) <= indent) {
+          end = j;
+          break;
+        }
+      }
+      definitions.push({ start: i, end, indent, name: match[2] });
+    }
+
+    const asyncNames = new Set();
+    for (const definition of definitions) {
+      const body = lines.slice(definition.start + 1, definition.end).join("\n");
+      if (/\.wait\s*\(/.test(body) && definition.name !== "__init__") {
+        asyncNames.add(definition.name);
+      }
+    }
+
+    // Direkte Aufrufketten weitergeben: main() -> bewegen() -> view.wait().
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const definition of definitions) {
+        if (asyncNames.has(definition.name) || definition.name === "__init__") continue;
+        const body = lines.slice(definition.start + 1, definition.end).join("\n");
+        for (const name of asyncNames) {
+          const call = new RegExp(`(?:^|\\W)(?:[A-Za-z_]\\w*\\.)?${name}\\s*\\(`, "m");
+          if (call.test(body)) {
+            asyncNames.add(definition.name);
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+
+    // Markierte Funktionen in async def umwandeln.
+    for (const definition of definitions) {
+      if (!asyncNames.has(definition.name)) continue;
+      lines[definition.start] = lines[definition.start].replace(
+        /^(\s*)def\s+/,
+        "$1async def "
+      );
+    }
+
+    const asyncCallNames = [...asyncNames].map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const callNamePattern = asyncCallNames.length ? asyncCallNames.join("|") : "(?!)";
+    const standaloneAsyncCall = new RegExp(
+      `^(?:(?:[A-Za-z_]\\w*\\(\\)|[A-Za-z_]\\w*)(?:\\.[A-Za-z_]\\w*(?:\\(\\))?)*\\.)?(?:${callNamePattern})\\s*\\(.*\\)$`
+    );
+
+    lines = lines.map((line) => {
+      // view.wait(100) -> await view.wait_async(100)
+      const waitMatch = line.match(/^(\s*)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\.wait\s*\((.*)\)\s*(#.*)?$/);
+      if (waitMatch) {
+        return `${waitMatch[1]}await ${waitMatch[2]}.wait_async(${waitMatch[3]})${waitMatch[4] ? " " + waitMatch[4] : ""}`;
+      }
+
+      // Funktionsköpfe enthalten zwar den Namen mit Klammer, sind aber keine
+      // Aufrufe und dürfen deshalb niemals ein zusätzliches `await` erhalten.
+      if (/^\s*(?:async\s+)?def\s+/.test(line)) {
+        return line;
+      }
+
+      // Wartende Hilfsmethoden auch innerhalb von Bedingungen, Zuweisungen
+      // und Rückgaben awaiten, z. B. `if not self.warte():`.
+      let expandedLine = line;
+      for (const name of asyncCallNames) {
+        const embeddedCall = new RegExp(
+          `(?:(?<![.\\w])(?:[A-Za-z_]\\w*\\.)+|(?<![.\\w]))${name}\\s*\\(`,
+          "g"
+        );
+        expandedLine = expandedLine.replace(embeddedCall, (match, offset, wholeLine) => {
+          const before = wholeLine.slice(0, offset);
+          return /await\s+$/.test(before) ? match : `await ${match}`;
+        });
+      }
+
+      const indent = expandedLine.match(/^\s*/)?.[0] || "";
+      const withoutIndent = expandedLine.slice(indent.length);
+      const codeOnly = withoutIndent.replace(/\s+#.*$/, "").trim();
+      if (!/^await\b/.test(codeOnly) && standaloneAsyncCall.test(codeOnly)) {
+        const comment = withoutIndent.slice(codeOnly.length);
+        return `${indent}await ${codeOnly}${comment}`;
+      }
+      return expandedLine;
+    });
+
+    return lines.join("\n");
+  }
+  // === /SaS Async-Compat ==================================================
+
   // === [A1] Bekannt: KEINE lokalen .py daneben (nicht einsammeln)
   const WELL_KNOWN = new Set([
     "math", "random", "time", "sys", "os", "asyncio", "types", "json", "re", "itertools",
     "pygame", "matplotlib", "numpy", "pandas", "shapely", "PIL", "wordcloud",
-    "jturtle", "gturtle"
+    "jturtle", "gturtle", "sas", "sasio"
   ]);
 
   // === [A2] einfache lokale Importe parsen: import foo / from foo import ...
@@ -995,6 +1103,44 @@ if 'pygame' in sys.modules:
     }
   }
 
+  const __sasBridgeRegistrations = new WeakSet();
+
+  function registerSasBridge(py) {
+    if (!py || !window.SaSBridge || __sasBridgeRegistrations.has(py)) return;
+    py.registerJsModule("sas_bridge", window.SaSBridge);
+    __sasBridgeRegistrations.add(py);
+  }
+
+  function codeNeedsNewSas(src) {
+    return /(?:^|\W)(?:import\s+(?:sas|sasio)\b|from\s+(?:sas|sasio)\b\s+import\b)/m.test(String(src || ""));
+  }
+
+  async function ensureNewSasInFS(py, outEl, code) {
+    if (!codeNeedsNewSas(code)) return false;
+    const FS = py?.FS;
+    if (!FS) throw new Error("Pyodide-FS für SaS nicht verfügbar");
+
+    try { FS.mkdir("/home"); } catch { }
+    try { FS.mkdir("/home/pyodide"); } catch { }
+
+    registerSasBridge(py);
+    for (const filename of ["sas.py", "sasio.py"]) {
+      const response = await fetch(new URL(filename, document.baseURI), { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status} beim Laden von ${filename}`);
+      FS.writeFile(`/home/pyodide/${filename}`, new TextEncoder().encode(await response.text()));
+    }
+    // Bei mehreren Programmläufen lebt Pyodide weiter. Bereits importierte
+    // SaS-Module würden sonst trotz der frisch geschriebenen Dateien aus dem
+    // Python-Modulcache stammen.
+    await py.runPythonAsync(
+      "import sys\nsys.modules.pop('sasio', None)\nsys.modules.pop('sas', None)"
+    );
+    try {
+      outEl?.insertAdjacentHTML?.("beforeend", '<div class="text-success">✅ SaS für Python geladen</div>');
+    } catch { }
+    return true;
+  }
+
   function codeNeedsSasPygame(src) {
     return /(?:^|\W)(?:import\s+sas_pygame\b|from\s+sas_pygame\b\s+import\b)/m.test(String(src || ""));
   }
@@ -1265,6 +1411,19 @@ if 'pygame' in sys.modules:
       // Gemeinsame Nach-Initialisierung für beide Editoren
       window.editor = commonAdapter;
       console.log("[Editor] initialisiert:", commonAdapter && (commonAdapter.__kind || "unknown"));
+
+      try {
+        const pendingUrlCode = window.__pendingUrlExampleCode
+          || sessionStorage.getItem("netbuch.pendingUrlExampleCode");
+        if (pendingUrlCode) {
+          commonAdapter.setValue(String(pendingUrlCode));
+          delete window.__pendingUrlExampleCode;
+          sessionStorage.removeItem("netbuch.pendingUrlExampleCode");
+          console.log("[url-file] gepuffertes Programm in Editor eingesetzt");
+        }
+      } catch (err) {
+        console.warn("[url-file] gepuffertes Programm konnte nicht eingesetzt werden:", err);
+      }
 
       // Puffer aus externen Transfers (falls vorhanden) übernehmen
       setTimeout(() => window.__flushExternalPending?.(), 0);
@@ -1553,13 +1712,14 @@ if 'pygame' in sys.modules:
       turtle: document.getElementById("turtleCanvas"),
       pygame: document.getElementById("canvas"),
       mpl: document.getElementById("mplCanvas"),
+      sas: document.getElementById("sasCanvas"),
       single: document.getElementById("mycanvas"),
     };
   }
 
   function showLayer(which) {
     const L = getLayers();
-    const all = [L.turtle, L.pygame, L.mpl, L.single].filter(Boolean);
+    const all = [L.turtle, L.pygame, L.mpl, L.sas, L.single].filter(Boolean);
     all.forEach((el) => {
       if (!el) return;
       el.style.display = "none";
@@ -1567,11 +1727,12 @@ if 'pygame' in sys.modules:
       el.classList.remove("show");     // <<< wichtig
     });
     const frame = document.getElementById("pygame-frame");
-    const map = { turtle: L.turtle, pygame: L.pygame, mpl: L.mpl };
+    const sasFrame = document.getElementById("sas-frame");
+    const map = { turtle: L.turtle, pygame: L.pygame, mpl: L.mpl, sas: L.sas };
     const target = map[which] || L.single;
 
     // Alle Layer + Frame ausblenden
-    [L.turtle, L.pygame, L.mpl, frame].forEach((el) => {
+    [L.turtle, L.pygame, L.mpl, L.sas, frame, sasFrame].forEach((el) => {
       if (!el) return;
       el.style.display = "none";
       el.style.pointerEvents = "none";
@@ -1585,6 +1746,13 @@ if 'pygame' in sys.modules:
       L.pygame.style.display = "block";
       L.pygame.style.pointerEvents = "auto";
       L.pygame.classList.add("show");
+    } else if (which === "sas" && sasFrame) {
+      sasFrame.style.display = "flex";
+      sasFrame.style.pointerEvents = "auto";
+      sasFrame.classList.add("show");
+      L.sas.style.display = "block";
+      L.sas.style.pointerEvents = "auto";
+      L.sas.classList.add("show");
     } else if (target) {
       target.style.display = "block";
       target.style.pointerEvents = "auto";
@@ -1594,13 +1762,13 @@ if 'pygame' in sys.modules:
   }
   function getActiveCanvas() {
     const L = getLayers();
-    const pref = [L.pygame, L.mpl, L.turtle].filter((el) =>
+    const pref = [L.sas, L.pygame, L.mpl, L.turtle].filter((el) =>
       el?.classList?.contains("show")
     )[0];
     return pref || L.pygame || L.turtle || L.mpl || L.single;
   }
   function clearAllCanvases() {
-    const { turtle, pygame, mpl, single } = getLayers();
+    const { turtle, pygame, mpl, sas, single } = getLayers();
 
     // 1) Turtle-STATE löschen (wichtig!)
     if (typeof window.clearAllPaths === "function") {
@@ -1610,7 +1778,7 @@ if 'pygame' in sys.modules:
     }
 
     // 2) Pixel-Layer löschen (optional, aber ok)
-    ;[turtle, /*pygame,*/ mpl, single].forEach((c) => {
+    ;[turtle, /*pygame,*/ mpl, sas, single].forEach((c) => {
       if (!c) return;
       const ctx = c.getContext("2d");
       if (!ctx) return;
@@ -1620,7 +1788,7 @@ if 'pygame' in sys.modules:
   }
 
   const again = getLayers();
-  [again.turtle, again.pygame, again.mpl].forEach(
+  [again.turtle, again.pygame, again.mpl, again.sas].forEach(
     (cv) => cv && cv.classList.add("gfx-layer")
   );
 
@@ -1634,7 +1802,7 @@ if 'pygame' in sys.modules:
     wrap.style.background = "#fff";
 
     // --- Basis-Canvas-Layer sicherstellen ---
-    const ids = ["canvas", "turtleCanvas", "mplCanvas"];
+    const ids = ["canvas", "turtleCanvas", "mplCanvas", "sasCanvas"];
     ids.forEach((id) => {
       let c = document.getElementById(id);
       if (!c) {
@@ -1937,7 +2105,7 @@ if 'pygame' in sys.modules:
     window.__nextRunShouldFocusCanvas = false;
 
     function focusRuntimeSurfaceAfterRun() {
-      const canvasIds = ["canvas", "turtleCanvas", "mplCanvas"];
+      const canvasIds = ["sasCanvas", "canvas", "turtleCanvas", "mplCanvas"];
       let focused = false;
 
       for (const id of canvasIds) {
@@ -2163,7 +2331,7 @@ if 'pygame' in sys.modules:
             layers = Array.from(wrap.querySelectorAll("canvas.gfx-layer"));
 
           // 2) nur gültige, in stabiler Reihenfolge
-          const prefOrder = ["turtleCanvas", "canvas", "mplCanvas"];
+          const prefOrder = ["turtleCanvas", "canvas", "mplCanvas", "sasCanvas"];
           layers = layers
             .filter((c) => c && c.width > 0 && c.height > 0)
             .sort((a, b) => prefOrder.indexOf(a.id) - prefOrder.indexOf(b.id));
@@ -2293,24 +2461,6 @@ if 'pygame' in sys.modules:
     __initUIAndBoot();
   }
 
-  // --- Pyodide boot ---
-  async function bootPyodide() {
-    if (window.pyodide) return window.pyodide;
-    // Use global PYODIDE_URL if set
-    const indexURL = window.PYODIDE_URL || "https://cdn.jsdelivr.net/pyodide/v0.29.0/full/";
-    // Dynamically import pyodide.js
-    if (!window.loadPyodide) {
-      await import("https://cdn.jsdelivr.net/pyodide/v0.29.0/full/pyodide.js");
-    }
-    pyodide = await window.loadPyodide({ indexURL });
-    // Load at least one package to initialize
-    await pyodide.loadPackage(["numpy"]);
-    // Ensure micropip + shapely
-    await ensureShapely(pyodide);
-    window.pyodide = pyodide;
-    return pyodide;
-  }
-
   window.addEventListener(
     "keydown",
     (e) => {
@@ -2344,6 +2494,7 @@ if 'pygame' in sys.modules:
   const hamburgerBtn = document.getElementById("hamburger-btn");
   const filesPanel = document.getElementById("files-panel");
   const canvasWrap = document.getElementById("canvas-wrap");
+  const horizontalResizer = document.getElementById("resizer-h");
 
   // --- UX: Hamburger-Menü nach Auswahl schließen ---
   function closeHamburger() {
@@ -2371,8 +2522,22 @@ if 'pygame' in sys.modules:
     } catch { }
   }
 
-  function applyLayout({ showCanvas, showFiles, outputFilesClass }) {
+  function applyLayout({ showCanvas, showOutput = true, showFiles, outputFilesClass }) {
     if (canvasWrap) canvasWrap.style.display = showCanvas ? "flex" : "none";
+    if (canvasWrap && showCanvas) {
+      if (!showOutput) {
+        canvasWrap.style.flex = "1 1 auto";
+      } else {
+        const savedCanvasHeight = parseInt(getLS("ui.canvasH", "0"), 10);
+        canvasWrap.style.flex = savedCanvasHeight > 0
+          ? `0 0 ${savedCanvasHeight}px`
+          : "1 1 auto";
+      }
+    }
+    if (outputElBox) outputElBox.style.display = showOutput ? "block" : "none";
+    if (horizontalResizer) {
+      horizontalResizer.style.display = showCanvas && showOutput ? "block" : "none";
+    }
     if (filesPanel) {
       filesPanel.style.display = showFiles ? "block" : "none";
       filesPanel.classList.toggle("layout-output-files", !!outputFilesClass);
@@ -2491,8 +2656,6 @@ if 'pygame' in sys.modules:
     // uploadedFiles aktualisieren
     window.uploadedFiles = new Set(files.map(f => f.path));
 
-    panel.style.display = files.length ? "block" : panel.style.display;
-
     // Wenn Dateien vorhanden sind und das Layout noch auf "output" oder "canvas-output" steht,
     // automatisch auf die entsprechende files-Variante umschalten (Menü + LocalStorage synchron).
     try {
@@ -2515,6 +2678,15 @@ if 'pygame' in sys.modules:
         console.log("[Layout] → Nur Output");
         applyLayout({
           showCanvas: false,
+          showFiles: false,
+          outputFilesClass: false,
+        });
+        break;
+      case "canvas":
+        console.log("[Layout] → Nur Canvas");
+        applyLayout({
+          showCanvas: true,
+          showOutput: false,
           showFiles: false,
           outputFilesClass: false,
         });
@@ -2859,6 +3031,8 @@ if 'pygame' in sys.modules:
       hasUserFiles = true;              // forces MAIN backend
       window.__sasPygameNeed = true;    // triggers loader after MAIN is ready
     }
+    const wantsNewSas = codeNeedsNewSas(__userCodeRaw);
+    if (wantsNewSas) hasUserFiles = true;
     const needsInputFlag = needsInput(__userCodeRaw);
 
     console.log("[RUN] feature-detect", {
@@ -2895,6 +3069,7 @@ if 'pygame' in sys.modules:
         try {
           await window.registerTurtleInPython?.(window.__mainPy);
         } catch { /* ok, Hook optional */ }
+        registerSasBridge(window.__mainPy);
 
         try { window.__mainPy.FS.mkdir("/home"); } catch { }
         try { window.__mainPy.FS.mkdir("/home/pyodide"); } catch { }
@@ -2962,6 +3137,10 @@ if 'pygame' in sys.modules:
       // Python-Seite: stdout/stderr getrennt auf die beiden JS-Funktionen mappen
       window.pyodide = window.__mainPy;
 
+    }
+
+    if (wantsNewSas) {
+      await ensureNewSasInFS(window.__mainPy || window.pyodide, outEl, __userCodeRaw);
     }
 
     // --- kleine Helfer ---
@@ -3050,6 +3229,10 @@ if 'pygame' in sys.modules:
     const wantsMpl =
       /\b(from\s+matplotlib\b|import\s+matplotlib(\.pyplot)?\b)/.test(raw) || // import matplotlib / import matplotlib.pyplot as plt
       /\bplt\./.test(raw);                                                    // reines plt.* im Code
+    const wantsSas = codeNeedsNewSas(raw);
+    if (wantsSas) {
+      userCode = transformSasWaitToAsync(userCode);
+    }
     if (wantsPygame || wantsMpl || needsCanvasOrDOM(raw)) {
       ensureCanvasVisibleForCode?.(raw);
     }
@@ -3096,6 +3279,8 @@ if 'pygame' in sys.modules:
       }
     } else if (wantsMpl) {
       showLayer?.("mpl");
+    } else if (wantsSas) {
+      showLayer?.("sas");
     } else {
       showLayer?.("turtle");
     }
@@ -3616,6 +3801,13 @@ if 'pygame' in sys.modules:
         return;
       }
 
+      // Der SaS-Closebutton beendet Animationen absichtlich über ein internes
+      // Python-Signal. Das ist ein normaler Programmabschluss, kein Fehler.
+      if (/SaSWindowClosed/.test(String(msg || ""))) {
+        try { console.info("[SaS] Programm durch Closebutton beendet"); } catch { }
+        return;
+      }
+
       // Für alle anderen Fehler: normale Fehlermeldung
       try { console.debug("[ERR] JS catch from runUserCode:", e); } catch { }
       window.reportPythonError(String(msg), {
@@ -3696,6 +3888,7 @@ if 'pygame' in sys.modules:
         } catch (e) { }
         // WICHTIG: Turtle-Bridge auch auf dem Main-Pyodide registrieren
         await window.registerTurtleInPython?.(window.__mainPy);
+        registerSasBridge(window.__mainPy);
         outEl.innerHTML += "💾 Filesystem bereit<br>";
 
         window.pyBackend = {
@@ -3722,6 +3915,7 @@ if 'pygame' in sys.modules:
     outEl.innerHTML += "✅ Pyodide 0.29.0 geladen<br>";
 
     await window.registerTurtleInPython?.(py); // dein Turtle-Hook
+    registerSasBridge(py);
 
     // --- SAS-Pygame Paket laden (ZIP) ---
     /*try {
@@ -3866,7 +4060,6 @@ if 'pygame' in sys.modules:
           hasFiles = list.length > 0;
         } catch { }
 
-        if (filesPanel && hasFiles) filesPanel.style.display = "block";
         if (filesHidden && !hasFiles) outEl.textContent = "✅ Alle Dateien geladen - Bereit für Python-Code!\n";
 
         try { window.refreshFileList?.(); } catch (e) { console.warn("[bootPyodide] refreshFileList fehlgeschlagen:", e); }
@@ -4252,7 +4445,7 @@ if 'pygame' in sys.modules:
   }
 
   function clearAllGraphics() {
-    const { turtle, mpl, pygame, single } = getLayers();
+    const { turtle, mpl, pygame, sas, single } = getLayers();
 
     /* 🐢 Turtle */
     if (window.turtleReset) {
@@ -4265,6 +4458,15 @@ if 'pygame' in sys.modules:
       if (ctx) {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, mpl.width, mpl.height);
+      }
+    }
+
+    /* SaS für Python */
+    if (sas) {
+      const ctx = sas.getContext("2d");
+      if (ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, sas.width, sas.height);
       }
     }
 
@@ -4289,7 +4491,7 @@ if 'pygame' in sys.modules:
       }
     }
 
-    console.log("✔ Turtle, MPL und Pygame gelöscht");
+    console.log("✔ Turtle, MPL, Pygame und SaS gelöscht");
   }
 
   document.getElementById("clear-editor-btn")
@@ -4688,7 +4890,17 @@ if 'pygame' in sys.modules:
 
     const log = (m) => outEl && (outEl.innerHTML += `<div>${m}</div>`);
 
-    const FS = window.getFS && window.getFS();
+    const waitForFS = async (timeoutMs = 8000) => {
+      const start = performance.now();
+      while (performance.now() - start < timeoutMs) {
+        const fs = window.getFS && window.getFS();
+        if (fs) return fs;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return window.getFS && window.getFS();
+    };
+
+    const FS = await waitForFS();
     if (!FS) {
       log("ℹ️ Ressourcen werden im Worker übersprungen (kein Filesystem).");
       return 0;
@@ -4744,6 +4956,35 @@ if 'pygame' in sys.modules:
 
   }
 
+  async function setExampleCodeInEditor(code) {
+    const text = String(code || "");
+    try {
+      window.__pendingUrlExampleCode = text;
+      sessionStorage.setItem("netbuch.pendingUrlExampleCode", text);
+      sessionStorage.setItem("pythonide-editor-content", text);
+    } catch { }
+
+    const start = performance.now();
+    while (performance.now() - start < 10000) {
+      try {
+        if (window.editor?.setValue) {
+          window.editor.setValue(text);
+          delete window.__pendingUrlExampleCode;
+          sessionStorage.removeItem("netbuch.pendingUrlExampleCode");
+          return true;
+        }
+        if (typeof window.setEditorCode === "function" && window.setEditorCode(text)) {
+          delete window.__pendingUrlExampleCode;
+          sessionStorage.removeItem("netbuch.pendingUrlExampleCode");
+          return true;
+        }
+      } catch { }
+      await new Promise(r => setTimeout(r, 100));
+    }
+
+    return false;
+  }
+
   // ---------------- 3) Ausgewählte Datei JETZT laden (einzeln) -------------
   // === Beispiel laden (robust: .py und .py.txt probieren, Sibling-Module einsammeln)
   async function openSelectedExampleFromList(relPath) {
@@ -4778,8 +5019,13 @@ if 'pygame' in sys.modules:
     }
 
     // 4) Editor füllen
-    window.editor?.setValue?.(code);
-    outEl?.insertAdjacentHTML?.("beforeend", `✅ Beispiel geladen: <code>${url}</code><br>`);
+    const editorReady = await setExampleCodeInEditor(code);
+    outEl?.insertAdjacentHTML?.(
+      "beforeend",
+      editorReady
+        ? `✅ Beispiel geladen: <code>${url}</code><br>`
+        : `✅ Beispiel geladen und vorgemerkt: <code>${url}</code><br>`
+    );
 
     // 5) Kontext für Sibling-Module (optional)
     window.__lastExampleCtx.baseUrl = url;
@@ -4815,6 +5061,121 @@ if 'pygame' in sys.modules:
         inst.hide();
       }
     } catch { }
+  }
+
+  // ---------------- 3b) Direktlink: index.html?file=...&device=... --------
+  function normalizeExamplePath(p) {
+    return String(p || "")
+      .trim()
+      .replace(/\\/g, "/")
+      .replace(/^\.\//, "")
+      .replace(/^\/+/, "");
+  }
+
+  function normalizeDeviceParam(dev) {
+    const d = String(dev || "").toLowerCase().trim();
+    if (d === "c3" || d === "calliope3" || d === "calliope-3" || d === "3") return "c3";
+    if (d === "c12" || d === "calliope12" || d === "calliope1/2" || d === "calliope2" || d === "2" || d === "1") return "c12";
+    if (d === "none" || d === "python" || d === "turtle") return "none";
+    return "";
+  }
+
+  function inferDeviceFromPath(path) {
+    const p = normalizeExamplePath(path).toLowerCase();
+    if (/(^|\/)calliope3(\/|$)|(^|\/)c3(\/|$)/.test(p)) return "c3";
+    if (/(^|\/)calliope2(\/|$)|(^|\/)calliope12(\/|$)|(^|\/)c12(\/|$)/.test(p)) return "c12";
+    return "";
+  }
+
+  async function findExampleMetaForUrlFile(relPath) {
+    const wanted = normalizeExamplePath(relPath);
+    try {
+      const res = await fetch("data/examples.json", { cache: "no-store" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const items = Array.isArray(data?.examples) ? data.examples : [];
+      return items.find((ex) => normalizeExamplePath(ex.file) === wanted) || null;
+    } catch (err) {
+      console.warn("[url-file] examples.json konnte nicht gelesen werden:", err);
+      return null;
+    }
+  }
+
+  async function waitForEditorReady(timeoutMs = 6000) {
+    const start = performance.now();
+    while (performance.now() - start < timeoutMs) {
+      if (window.editor?.setValue) return true;
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+    return !!window.editor?.setValue;
+  }
+
+  async function openFileFromUrlParameter() {
+    const params = new URLSearchParams(location.search);
+    const rawFile = params.get("file");
+    if (!rawFile) return;
+
+    let filePath;
+    try {
+      const url = new URL(rawFile, document.baseURI);
+      if (url.origin !== location.origin) {
+        throw new Error("Nur Dateien von derselben Website können per URL geladen werden.");
+      }
+      filePath = normalizeExamplePath(url.pathname.replace(new URL(document.baseURI).pathname.replace(/[^/]*$/, ""), ""));
+    } catch (err) {
+      document.getElementById("output")?.insertAdjacentHTML?.(
+        "beforeend",
+        `<div class="text-danger">❌ URL-Datei ungültig: ${err?.message || err}</div>`
+      );
+      return;
+    }
+
+    const meta = await findExampleMetaForUrlFile(filePath);
+    const deviceFromQuery = normalizeDeviceParam(params.get("device"));
+    const deviceFromJson = meta ? normalizeRuntimeToDevice(meta.runtime) : "";
+    const deviceFromPath = inferDeviceFromPath(filePath);
+    const desiredDevice = deviceFromQuery || deviceFromJson || deviceFromPath || "none";
+
+    try {
+      window.setDevice?.(desiredDevice);
+      if (!window.setDevice && typeof window.__setDeviceAndFire === "function") {
+        window.__setDeviceAndFire(desiredDevice);
+      }
+    } catch (err) {
+      console.warn("[url-file] Gerät konnte nicht gesetzt werden:", err);
+    }
+
+    await waitForEditorReady();
+
+    try {
+      await loadExamplesFromJson("data/examples.json");
+      const idx = examples.findIndex((ex) => normalizeExamplePath(ex.file) === normalizeExamplePath(filePath));
+      if (idx >= 0) {
+        selectedExample = idx;
+      } else if (meta) {
+        const runtimeNorm = normalizeRuntimeToDevice(meta.runtime);
+        examples = [{
+          name: meta.name || filePath.split("/").pop() || "Programm",
+          file: filePath,
+          absFile: new URL(filePath, document.baseURI).href,
+          image: null,
+          description: `Direktlink: ${meta.name || filePath}`,
+          code: null,
+          kind: runtimeNorm === "c12" || runtimeNorm === "c3" ? "calliope" : "turtle",
+          resources: Array.isArray(meta.resources) ? meta.resources : [],
+        }];
+        selectedExample = 0;
+      } else {
+        selectedExample = null;
+      }
+      await openSelectedExampleFromList(filePath);
+    } catch (err) {
+      console.warn("[url-file] Laden fehlgeschlagen:", err);
+      document.getElementById("output")?.insertAdjacentHTML?.(
+        "beforeend",
+        `<div class="text-danger">❌ URL-Programm konnte nicht geladen werden: ${err?.message || err}</div>`
+      );
+    }
   }
 
   // ---------------- 4) Wiring: Buttons/Events ----------------
@@ -4885,6 +5246,10 @@ if 'pygame' in sys.modules:
     if (!isOpen) return;
     await loadExamplesFromJson("data/examples.json");
     showExamples();
+  });
+
+  openFileFromUrlParameter().catch((err) => {
+    console.warn("[url-file] Initialisierung fehlgeschlagen:", err);
   });
 
   function showLicenses() {

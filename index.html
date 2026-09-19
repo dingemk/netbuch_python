@@ -107,6 +107,7 @@
             <div class="px-3 py-2">
               <select id="layout-select" class="form-select form-select-sm">
                 <option value="output" selected>Output</option>
+                <option value="canvas">Canvas</option>
                 <option value="canvas-output">Canvas + Output</option>
                 <option value="output-files">Output + Dateien</option>
                 <option value="canvas-output-files">Canvas + Output + Dateien</option>
@@ -143,6 +144,7 @@
         <canvas id="turtleCanvas" class="gfx-layer"></canvas>
         <canvas id="canvas" class="gfx-layer"></canvas>
         <canvas id="mplCanvas" class="gfx-layer"></canvas>
+        <canvas id="sasCanvas" class="gfx-layer"></canvas>
       </div>
       <div id="resizer-h" role="separator" aria-orientation="horizontal" aria-label="Größenanpassung"></div>
       <div id="output"></div>
@@ -564,6 +566,7 @@
   <script src="https://cdn.jsdelivr.net/pyodide/v0.29.0/full/pyodide.js"></script>
 
   <script src="turtle.js"></script>
+  <script src="sas_bridge.js"></script>
 
 
   <!-- DAPjs (WebUSB) -->

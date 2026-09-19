@@ -609,6 +609,83 @@ input, textarea, [contenteditable="true"] {
   color: #333;
 }
 
+/* Eigenes Fenster der neuen Bibliothek „SaS für Python“ */
+#sas-frame,
+#sas-frame.gfx-layer {
+  position: relative !important;
+  inset: auto !important;
+  display: none;
+  flex: 0 0 auto !important;
+  flex-direction: column;
+  width: fit-content !important;
+  height: fit-content !important;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  overflow: hidden;
+  background: #fff;
+  border: 2px solid #666;
+  border-radius: 10px;
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.25);
+  pointer-events: auto !important;
+}
+
+#sas-frame.gfx-layer.show {
+  display: flex !important;
+}
+
+#sas-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 44px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px 8px 16px;
+  box-sizing: border-box;
+  background: #eee;
+  border-bottom: 1px solid #999;
+}
+
+#sas-caption {
+  overflow: hidden;
+  color: #333;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#sas-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #333;
+  font-size: 26px;
+  line-height: 30px;
+  cursor: pointer;
+}
+
+#sas-close:hover,
+#sas-close:focus-visible {
+  background: #d9534f;
+  color: #fff;
+  outline: none;
+}
+
+#sas-frame > #sasCanvas {
+  position: static !important;
+  inset: auto !important;
+  display: block;
+  flex: 0 0 auto;
+  max-width: 100%;
+  max-height: calc(100% - 44px);
+  margin: 0;
+}
+
 /* Close-Button (X) */
 #pygame-close {
   appearance: none;

@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hilfe – SaS</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+code { white-space: nowrap; }
+pre code { white-space: pre; }
+.toc a { text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body class="bg-white">
+<div class="container p-4">
+
+<div class="d-flex justify-content-between align-items-center">
+  <h3 class="mb-0">SaS – Shapes &amp; Sprites (<code>sas</code>)</h3>
+  <a class="btn btn-outline-secondary btn-sm" href="index.html">← Zurück</a>
+</div>
+
+<p class="text-muted mt-3">
+<strong>sas</strong> ist eine einfache, objektorientierte Grafikbibliothek. Sie zeichnet direkt
+auf dem Canvas der IDE und ist bereits integriert.
+</p>
+
+<div class="alert alert-info">
+Nach <code>from sas import *</code> können alle SaS-Klassen ohne einen Namenspräfix verwendet werden.
+Mit <code>view.wait(ms)</code> bleiben Animationen, Tastatur und Maus reaktionsfähig.
+</div>
+
+<div class="card mb-4"><div class="card-body">
+<div class="fw-semibold mb-2">Inhalt</div>
+<div class="toc">
+<a href="#quickstart">1) Schnellstart</a><br>
+<a href="#view">2) View und Ereignisse</a><br>
+<a href="#objects">3) Grafikobjekte</a><br>
+<a href="#transform">4) Bewegen und Verändern</a><br>
+<a href="#collision">5) Kollisionen</a><br>
+<a href="#mouse">6) Maus und Tastatur</a><br>
+<a href="#pictures">7) Bilder</a><br>
+<a href="#tools">8) Tools</a><br>
+<a href="#gui">9) Grafische Benutzeroberflächen</a>
+</div></div></div>
+
+<h5 id="quickstart">1) Schnellstart</h5>
+<pre class="bg-light p-3 border rounded"><code>from sas import *
+
+view = View(600, 400, "Mein erstes SaS-Programm")
+view.setBackgroundColor("lightblue")
+
+ball = Circle(50, 180, 20, "red")
+
+while True:
+    ball.move(3, 0)
+
+    if ball.getShapeX() &gt; 560:
+        ball.moveTo(0, 180)
+
+    view.wait(20)</code></pre>
+
+<div class="alert alert-secondary">
+Das Programm wird automatisch beendet, wenn das SaS-Fenster mit dem Schließen-Knopf geschlossen wird.
+Eine Schleife mit <code>while True</code> ist deshalb möglich.
+</div>
+
+<h5 id="view" class="mt-4">2) View und Ereignisse</h5>
+<pre><code>view = View(600, 400, "Fenstertitel")
+view.setBackgroundColor("white")</code></pre>
+<table class="table table-sm table-bordered">
+<tr><th>Methode</th><th>Bedeutung</th></tr>
+<tr><td><code>View(breite, hoehe, titel)</code></td><td>Erzeugt das SaS-Fenster.</td></tr>
+<tr><td><code>setBackgroundColor(farbe)</code></td><td>Ändert die Hintergrundfarbe.</td></tr>
+<tr><td><code>getWidth()</code>, <code>getHeight()</code></td><td>Liefert Breite und Höhe.</td></tr>
+<tr><td><code>setSize(breite, hoehe)</code></td><td>Ändert die Größe.</td></tr>
+<tr><td><code>setName(titel)</code></td><td>Ändert den Fenstertitel.</td></tr>
+<tr><td><code>wait(ms)</code></td><td>Wartet die angegebene Zeit in Millisekunden.</td></tr>
+<tr><td><code>remove(objekt)</code></td><td>Entfernt ein Objekt vom Canvas.</td></tr>
+</table>
+
+<h5 id="objects" class="mt-4">3) Grafikobjekte</h5>
+<p>Neue Objekte werden automatisch in der zuletzt erzeugten <code>View</code> angezeigt.</p>
+<pre class="bg-light p-3 border rounded"><code>rechteck = Rectangle(30, 40, 120, 60, "green")
+kreis = Circle(200, 100, 30, "red")
+ellipse = Ellipse(280, 70, 140, 60, "blue")
+text = Text(30, 180, "Hallo SaS", "black")
+text.setFontSansSerif(True, 24)
+
+dreieck = Polygon(100, 300, "orange")
+dreieck.add(100, 0)
+dreieck.add(50, -80)</code></pre>
+
+<h6>Sprite – mehrere Objekte als Gruppe</h6>
+<pre><code>kopf = Circle(100, 50, 25, "red")
+koerper = Rectangle(115, 100, 20, 100, "red")
+
+figur = Sprite(kopf)
+figur.add(koerper)
+figur.move(50, 0)</code></pre>
+
+<h6>Positionen und Größen</h6>
+<table class="table table-sm table-bordered">
+<tr><td><code>getShapeX()</code>, <code>getShapeY()</code></td><td>Linke obere Position.</td></tr>
+<tr><td><code>getShapeWidth()</code>, <code>getShapeHeight()</code></td><td>Aktuelle Breite und Höhe.</td></tr>
+<tr><td><code>getCenterX()</code>, <code>getCenterY()</code></td><td>Mittelpunkt.</td></tr>
+<tr><td><code>getColor()</code>, <code>setColor(farbe)</code></td><td>Farbe lesen oder ändern.</td></tr>
+<tr><td><code>setHidden(True/False)</code></td><td>Objekt aus- oder einblenden.</td></tr>
+<tr><td><code>setTransparency(wert)</code></td><td>Transparenz verändern.</td></tr>
+</table>
+
+<h5 id="transform" class="mt-4">4) Bewegen und Verändern</h5>
+<table class="table table-sm table-bordered">
+<tr><th>Methode</th><th>Wirkung</th></tr>
+<tr><td><code>move(dx, dy)</code></td><td>Verschiebt das Objekt.</td></tr>
+<tr><td><code>move(strecke)</code></td><td>Bewegt es in der mit <code>setDirection()</code> festgelegten Richtung.</td></tr>
+<tr><td><code>moveTo(x, y)</code></td><td>Setzt es auf eine absolute Position.</td></tr>
+<tr><td><code>setDirection(winkel)</code></td><td>Legt die Bewegungsrichtung fest.</td></tr>
+<tr><td><code>turn(winkel)</code></td><td>Dreht um den eigenen Mittelpunkt.</td></tr>
+<tr><td><code>turn(x, y, winkel)</code></td><td>Dreht um den Punkt <code>(x, y)</code>.</td></tr>
+<tr><td><code>turnTo(winkel)</code></td><td>Dreht auf einen absoluten Winkel.</td></tr>
+<tr><td><code>scale(faktor)</code></td><td>Skaliert proportional.</td></tr>
+<tr><td><code>scaleTo(breite, hoehe)</code></td><td>Skaliert auf eine Zielgröße.</td></tr>
+<tr><td><code>flipHorizontal()</code>, <code>flipVertical()</code></td><td>Spiegelt das Objekt.</td></tr>
+<tr><td><code>clone()</code></td><td>Erzeugt eine unabhängige Kopie.</td></tr>
+</table>
+<pre><code>auto.setDirection(30)
+auto.move(5)
+auto.turn(2)
+
+# Drehung um einen äußeren Punkt
+erde.turn(sonne.getCenterX(), sonne.getCenterY(), 1)</code></pre>
+
+<h5 id="collision" class="mt-4">5) Kollisionen</h5>
+<pre><code>if ball.intersects(wand):
+    print("Kollision")
+
+if spielfeld.contains(ball):
+    print("Der Ball liegt im Spielfeld")
+
+if ball.contains(view.getMouseX(), view.getMouseY()):
+    print("Mauszeiger liegt auf dem Ball")</code></pre>
+<p>Bei zwei <code>Picture</code>-Objekten wird der transparente Bildhintergrund bei der Kollision berücksichtigt.</p>
+
+<h5 id="mouse" class="mt-4">6) Maus und Tastatur</h5>
+<table class="table table-sm table-bordered">
+<tr><th>View-Methode</th><th>Bedeutung</th></tr>
+<tr><td><code>keyLeftPressed()</code>, <code>keyRightPressed()</code></td><td>Pfeiltasten links/rechts.</td></tr>
+<tr><td><code>keyUpPressed()</code>, <code>keyDownPressed()</code></td><td>Pfeiltasten oben/unten.</td></tr>
+<tr><td><code>keyPressed("a")</code></td><td>Prüft eine bestimmte Taste.</td></tr>
+<tr><td><code>keyEnterPressed()</code>, <code>keyBackspacePressed()</code></td><td>Enter bzw. Rücktaste.</td></tr>
+<tr><td><code>keyBufferDelete()</code></td><td>Löscht gespeicherte Tastendrücke.</td></tr>
+<tr><td><code>getMouseX()</code>, <code>getMouseY()</code></td><td>Aktuelle Mausposition.</td></tr>
+</table>
+<p>Für Shapes und Sprites gibt es:</p>
+<p><code>mousePressed()</code>, <code>mouseReleased()</code>, <code>mouseClicked()</code> und <code>mouseDragged()</code>.</p>
+<pre><code>if schalter.mouseClicked():
+    schalter.setColor("green")
+
+if ball.mouseDragged():
+    ball.moveTo(ball.getMouseX() - 20, ball.getMouseY() - 20)</code></pre>
+
+<h5 id="pictures" class="mt-4">7) Bilder</h5>
+<div class="alert alert-warning">Bilddateien müssen vor dem Programmstart in die IDE hochgeladen werden.</div>
+<pre><code>bild1 = Picture(50, 50, "auto.png")
+bild2 = Picture(250, 50, 100, 70, "auto.png")
+
+# Bild als Textur einer Form
+rechteck = Rectangle(20, 200, 200, 100, "white")
+rechteck.loadTexture("teppich.jpg")</code></pre>
+
+<h5 id="tools" class="mt-4">8) Tools</h5>
+<table class="table table-sm table-bordered">
+<tr><td><code>Tools.randomNumber(min, max)</code></td><td>Zufällige ganze Zahl einschließlich beider Grenzen.</td></tr>
+<tr><td><code>Tools.getDirection(x1, y1, x2, y2)</code></td><td>Richtung von einem Punkt zu einem anderen.</td></tr>
+<tr><td><code>Tools.getStartTime()</code></td><td>Startzeit für eine Zeitmessung.</td></tr>
+<tr><td><code>Tools.getElapsedTimeString(start)</code></td><td>Vergangene Zeit als Text.</td></tr>
+<tr><td><code>Tools.message(text, titel)</code></td><td>Zeigt eine Nachricht.</td></tr>
+<tr><td><code>Tools.inputDialog(text)</code></td><td>Fragt eine Eingabe ab.</td></tr>
+<tr><td><code>Tools.confirmDialog(text)</code></td><td>Fragt eine Bestätigung ab.</td></tr>
+</table>
+
+<h5 id="gui" class="mt-4">9) Grafische Benutzeroberflächen</h5>
+<p><code>Button</code>, <code>Label</code> und <code>Textfield</code> werden aus <code>sasio</code> importiert und ebenfalls auf dem Canvas gezeichnet.</p>
+<pre class="bg-light p-3 border rounded"><code>from sas import *
+from sasio import Button, Label, Textfield
+
+view = View(420, 260, "Eingabe")
+view.setBackgroundColor("lightgray")
+
+Label(20, 20, 120, 35, "Dein Name:", "white")
+eingabe = Textfield(150, 20, 240, 35, "", view)
+anzeigen = Button(20, 80, 170, 45, "Text anzeigen", "lightgreen", view)
+ausgabe = Label(20, 150, 370, 50, "Noch keine Eingabe", "white")
+
+eingabe.setActivated(True)
+
+while True:
+    if anzeigen.clicked() or eingabe.enterPressed():
+        ausgabe.setText("Hallo " + eingabe.getText())
+
+    view.wait(20)</code></pre>
+
+<p class="mt-3"><strong>Textfield:</strong> <code>getText()</code>, <code>deleteText()</code>,
+<code>setActivated(True/False)</code> und <code>enterPressed()</code>.</p>
+<p><strong>Button:</strong> <code>clicked()</code>, <code>setText()</code> und <code>setColor()</code>.</p>
+<p><strong>Label:</strong> <code>setText()</code>, <code>getText()</code> und <code>setColor()</code>.</p>
+
+<hr>
+<p>Nächste Themen: <a href="turtle.html">Turtle</a> · <a href="pygame.html">Pygame</a> ·
+<a href="calliope2.html">Calliope 1/2</a> · <a href="calliope3.html">Calliope 3</a></p>
+</div>
+</body>
+</html>

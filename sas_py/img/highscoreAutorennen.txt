@@ -1,0 +1,13 @@
+Klaus#91,2
+Klaus2#41,2
+Klaus3#82,3
+Klaus 3#49,1
+Monika#26,1
+Norbert#49,4
+Henning#68,6
+Hanna#62,9
+Alfons#48,9
+abs#63,4
+CHristian#25,8
+Torsten#48,7
+Eckhard#43,6
