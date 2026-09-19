@@ -4137,16 +4137,17 @@ if 'pygame' in sys.modules:
 
       const needsPygame = /\b(import\s+pygame|from\s+pygame\b)/i.test(raw);
       const needsMpl = /\b(import\s+matplotlib|from\s+matplotlib\b|plt\.)/i.test(raw);
+      const needsSas = /(?:^|\n)\s*(?:from\s+sas\s+import\b|import\s+sas\b)/im.test(raw);
       // Turtle-Heuristiken (bei dir wird turtle meist ohne import genutzt)
       const needsTurtle = /(forward\s*\(|right\s*\(|left\s*\(|penup|pendown|bgcolor|speed\s*\()/i.test(raw);
 
-      const needsCanvas = needsPygame || needsMpl || needsTurtle; // KEIN Fallback für „einfachen“ Code
+      const needsCanvas = needsPygame || needsMpl || needsSas || needsTurtle;
       if (!needsCanvas) return;
 
-      // Wenn aktuell "Output + Dateien" aktiv ist → auf "Canvas + Output" umschalten
+      // Aus jedem Layout ohne Canvas auf "Canvas + Output" umschalten.
       const sel = document.getElementById('layout-select');
       const cur = sel?.value || localStorage.getItem('ui.layout') || 'canvas-output';
-      if (cur === 'output-files') {
+      if (cur === 'output' || cur === 'output-files') {
         // benutze deine vorhandene setLayout-Logik, damit alles sauber resized wird
         if (typeof setLayout === 'function') setLayout('canvas-output');
         else {
@@ -5025,6 +5026,7 @@ if 'pygame' in sys.modules:
 
     // 4) Editor füllen
     const editorReady = await setExampleCodeInEditor(code);
+    ensureCanvasVisibleForCode(code);
     outEl?.insertAdjacentHTML?.(
       "beforeend",
       editorReady
