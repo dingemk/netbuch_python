@@ -1124,10 +1124,15 @@ if 'pygame' in sys.modules:
     try { FS.mkdir("/home/pyodide"); } catch { }
 
     registerSasBridge(py);
-    for (const filename of ["sas.py", "sasio.py"]) {
-      const response = await fetch(new URL(filename, document.baseURI), { cache: "no-store" });
-      if (!response.ok) throw new Error(`HTTP ${response.status} beim Laden von ${filename}`);
-      FS.writeFile(`/home/pyodide/${filename}`, new TextEncoder().encode(await response.text()));
+    for (const moduleName of ["sas", "sasio"]) {
+      // Viele Webserver behandeln .py-Dateien als serverseitige Programme.
+      // Deshalb liegt der Quelltext öffentlich als .txt vor und wird erst im
+      // virtuellen Pyodide-Dateisystem unter dem Python-Namen gespeichert.
+      const sourceName = `${moduleName}.txt`;
+      const targetName = `${moduleName}.py`;
+      const response = await fetch(new URL(sourceName, document.baseURI), { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status} beim Laden von ${sourceName}`);
+      FS.writeFile(`/home/pyodide/${targetName}`, new TextEncoder().encode(await response.text()));
     }
     // Bei mehreren Programmläufen lebt Pyodide weiter. Bereits importierte
     // SaS-Module würden sonst trotz der frisch geschriebenen Dateien aus dem
