@@ -1,0 +1,91 @@
+# Mit pandas kann man externe Daten öffnen und bearbeiten.
+import pandas as pd
+
+# numpy ist eine Bibliothek, um mathematische Operationen auf Datenfeldern (mehrdimensionale Arrays) durchzuführen.
+import numpy as np
+
+# treech ist eine an der UniPaderborn entwickelte Bibliothek, um mit Enscheidungsbäumen zu arbeiten. 
+import clstreepur as ct
+
+# mit der Bibliothek math hat man Zugriff auf elementare mathematische Funktionen. 
+import math
+
+dateiname = 'lebensmittellabeled.csv'
+
+tabelle = pd.read_csv(dateiname, sep=";")
+tabelle = tabelle.set_index("Name")
+
+spaltennamen = list(tabelle.columns.values)
+print("Attribute:", spaltennamen)
+
+ziel = spaltennamen[-1]
+print("Zielvariable:", ziel)
+
+labels = tabelle[ziel].unique()
+anzahlLabels = len(labels)
+print("Labels:", labels)
+
+attNr = 0
+
+attName = spaltennamen[attNr]
+
+werte = tabelle[attName].unique()
+werte.sort()
+werte = werte.tolist()
+
+sTest = werte[3]
+
+# eine Funktion, die den Fehler berechnet, wenn man für eine Prädiktorvariable p den Schwellenwert s benutzt:
+def fehlerzahl (name, s):
+    tree = ct.DecisionTree(target = ziel, data = tabelle)
+    tree.manual_split(attribute = name, threshold = s, node_nr = 1)
+    return tree.calculate_errors(tabelle)
+
+s_best = -1
+e_best = math.inf
+for w in werte[:-1]:
+    error = fehlerzahl(attName, w)
+    if(error <= e_best):
+        e_best = error
+        s_best = w
+
+# diese Funktion liefert den besten Schwellenwert sowie die Anzahl der Fehlklassifikationen:
+
+def bestSchwellenwertAndErrors(attIndex):
+    attributName = spaltennamen[attIndex]
+    attributWerte = tabelle[attributName].unique()  
+    attributWerte.sort()
+    attributWerte = attributWerte.tolist()
+
+    s_best = -1
+    e_best = math.inf
+
+    for w in attributWerte[:-1]:
+        anzFehler = fehlerzahl(attributName, w)
+        if(anzFehler <= e_best):
+         e_best = anzFehler
+         s_best = w
+
+    return s_best, e_best
+
+t = ct.DecisionTree(target = ziel, data = tabelle)
+t.manual_split(attribute = "Fett", threshold = 7.0, node_nr = 1)
+t.manual_split(attribute = "Energie", threshold = 160, node_nr = 3)
+t.manual_split(attribute = "Salz", threshold = 2.0, node_nr = 2)
+
+test_dateiname = 'lebensmitteltestdatenlabeled.csv'
+test_tabelle = pd.read_csv(test_dateiname, sep=";")
+test_tabelle = test_tabelle.set_index("Name")
+
+test_namen = list(test_tabelle.index)
+for test_name in test_namen:
+    d = test_tabelle.loc[test_name].to_dict()
+    ist_wert = test_tabelle.loc[test_name]["Label"]
+    antwort = t.query(d)
+    if antwort == ist_wert:
+        urteil = "Korrekt"
+    else:
+        urteil = "Falsch "
+    print(f"{urteil}: {test_name} tatsächlich: {ist_wert}, Vorhersage des DecTrees: {antwort}")
+
+        

@@ -1,0 +1,76 @@
+import pygame
+
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+RED = (255, 0, 0)
+GREEN = (0, 255, 0)
+BLUE = (0, 0, 255)
+LIGHTGREY = (240, 240, 240)
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((640, 480))
+    return screen
+
+def get_circle_dict(x, y, r, col, dx, dy):
+    return {"x":x, "y":y, "radius": r, "color":col,"dx":dx, "dy":dy}
+
+def draw_circle(screen,c):
+    pygame.draw.circle(screen, c["color"], ( c["x"],c["y"]), c["radius"])
+
+def get_rect(x, y, w, h, col):
+    return {"r":(x, y, w, h), "col":col}
+
+def draw_rect(screen, rectangle):
+    pygame.draw.rect(screen, rectangle["col"], rectangle["r"])
+
+def draw_text(screen, text_string, x, y, color, size): 
+    font = pygame.font.Font(None, size) 
+    text = font.render(text_string, True, color) 
+    screen.blit(text, (x, y))
+
+def circle_in_rect(circle, rect):
+    radius = circle["radius"]
+    d1 = circle["x"]-rect["r"][0]
+    d2 = rect["r"][0]+rect["r"][2]-circle["x"]
+    d4 = rect["r"][1]+rect["r"][3]-circle["y"]
+    d3 = circle["y"]-rect["r"][1]
+    return  (d1 > radius) and (d2 > radius) and (d3 > radius) and d4 > radius
+
+def handle_events(circle, rect, dragging):
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            return False, None, None
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                dragging = True
+            elif event.button == 3:
+                return False, dragging, None
+        elif event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1:
+                dragging = False
+        elif event.type == pygame.MOUSEMOTION and dragging:
+            circle["x"], circle["y"] = event.pos
+            return True, dragging, circle_in_rect(circle, rect)
+    return True, dragging, None
+
+def main():
+    screen = init()
+    clock = pygame.time.Clock()
+    circle = get_circle_dict(100, 100, 40, BLUE, 0, 0)
+    rectangle = get_rect(500, 350, 82, 82, RED)
+    running = True
+    dragging = False
+    in_rect = False
+    while running:    
+        screen.fill(WHITE)
+        draw_text(screen, "Bewege den Kreis mit der Maus in das Quadrat", 10, 10, BLUE, 24)
+        draw_rect(screen, rectangle)
+        draw_circle(screen, circle)
+        pygame.display.flip()
+        running, dragging, in_rect = handle_events(circle,rectangle, dragging)
+        running = running and not in_rect
+        clock.tick(60)
+    pygame.time.wait(2000)
+    pygame.quit()
+main()

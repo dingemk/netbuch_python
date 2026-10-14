@@ -1,0 +1,46 @@
+import calliopemini as CM3
+import neopixel
+import radio
+# from microbit import sleep  # (falls du lieber microbit.sleep nutzen willst)
+
+def setze_zeit():
+    zeit = 0   # Millisekunden
+    CM3.display.scroll("Zeit")
+    while not CM3.button_a.was_pressed():   # A = fertig
+        if CM3.button_b.was_pressed():      # B = +10 s
+            zeit += 10000
+            CM3.display.show(str(zeit // 1000))  # kurz in Sekunden anzeigen
+            CM3.sleep(150)  # Entprellen; sonst rast die Zahl davon
+        else:
+            CM3.sleep(20)   # CPU schonen
+    CM3.display.scroll(zeit)
+    return zeit
+
+leds = neopixel.NeoPixel(CM3.pin_RGB, 3)
+radio.on()
+radio.config(group=12, power=5)
+
+# Zeit wählen
+zeit = setze_zeit()
+
+# Start
+last_time = CM3.running_time()
+leds[1] = (255, 0, 0)   # rot
+leds.show()
+radio.send("timer gestartet")
+gesendet = False
+
+while True:                        # ← richtig so
+    thistime = CM3.running_time()
+    dif = thistime - last_time     # seit Start vergangene Zeit
+    # CM3.display.scroll(dif)      # Vorsicht: scroll blockiert; lieber sparsam nutzen
+    if (dif >= zeit) and (not gesendet):
+        # kurzes Blinken als Signal
+        leds[1] = (0, 255, 0)
+        leds.show()
+        leds.show()
+
+        radio.send("timer gestoppt")
+        gesendet = True
+
+    CM3.sleep(20)  # Loop etwas drosseln

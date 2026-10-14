@@ -1,0 +1,13 @@
+from jturtle import *
+
+blattlaenge = 50
+while blattlaenge > 0:
+    forward(20)
+    right(30)
+    forward(blattlaenge)
+    backward(blattlaenge)
+    left(60)
+    forward(blattlaenge)
+    backward(blattlaenge)
+    right(30)
+    blattlaenge =  blattlaenge - 5

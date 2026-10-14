@@ -1,0 +1,8 @@
+from jturtle import *
+pencolor('turquoise')
+pensize(5)
+repeat 12:
+    repeat 6:
+        forward(100)
+        right(60)
+    right(30)

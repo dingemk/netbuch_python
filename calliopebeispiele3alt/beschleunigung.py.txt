@@ -1,0 +1,27 @@
+from calliopemini import *
+from neopixel import *
+
+LEDs = NeoPixel(pin_RGB, 3)
+
+while not button_b.was_pressed():
+    ax = accelerometer.get_x()
+    ay = accelerometer.get_y()
+    az = accelerometer.get_z()
+    a = accelerometer.get_values()
+    print(" {:5d} {:5d} {:5d}".format(*a))
+    x = (ax + 1024) // 400 
+    x = max(0, min(4, x))
+    y = (ay + 1024) // 400 
+    y = max(0, min(4, y))
+    z = (az + 1024) // 400
+    z = max(0, min(4, z))
+    display.clear()
+    display.set_pixel(x, y, 9)
+    LEDs[1] = (255 - z*63, 0, 0)
+    LEDs.show()
+    if z != 4:
+        print(z)
+    sleep(500)
+display.clear()
+LEDs.clear()
+

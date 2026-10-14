@@ -1,0 +1,12 @@
+from jturtle import *
+laenge = 100
+breite = 1
+pencolor("red")
+repeat 8:
+    pensize(breite)
+    repeat 6:
+        forward(laenge)
+        right(60)
+    breite = breite + 3
+    laenge = laenge + 5
+    left(45)

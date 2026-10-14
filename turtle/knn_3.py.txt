@@ -1,0 +1,101 @@
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from math import sqrt
+
+# ----------------------------
+# 1) Daten laden
+# ----------------------------
+dataset = pd.read_csv("Kaefer_203.csv", sep=";", header=0)
+
+title_x = dataset.columns[0]
+title_y = dataset.columns[1]
+title_typ = dataset.columns[2]
+
+X = dataset[[title_x, title_y]].values
+y = dataset[title_typ].values
+
+
+# ----------------------------
+# 2) k-NN-Funktionen
+# ----------------------------
+def calculate_euclidean(a, b):
+    return sqrt((a[0] - b[0])**2 + (a[1] - b[1])**2)
+
+def nearest_neighbors(x_train, y_train, test_object, k=3):
+    distances = []
+    for i in range(len(x_train)):
+        d = calculate_euclidean(x_train[i], test_object)
+        distances.append((i, y_train[i], d))
+    distances.sort(key=lambda t: t[2])
+    return distances[:k]
+
+def predict(x_train, y_train, test_object, k=3):
+    nn = nearest_neighbors(x_train, y_train, test_object, k)
+    labels = [t[1] for t in nn]
+    return max(labels, key=labels.count)
+
+
+# ----------------------------
+# 3) Visualisierung
+# ----------------------------
+test_object = [9.0, 12.0]
+k = 3
+
+plt.figure(figsize=(7, 6))
+
+# Trainingsdaten zeichnen
+classes = np.unique(y)
+for c in classes:
+    mask = (y == c)
+    plt.scatter(
+        X[mask, 0],
+        X[mask, 1],
+        s=35,
+        label=f"Klasse {c}"
+    )
+
+# k nächste Nachbarn bestimmen
+nn = nearest_neighbors(X, y, test_object, k)
+nn_idx = [t[0] for t in nn]
+
+# Nachbarn hervorheben
+plt.scatter(
+    X[nn_idx, 0],
+    X[nn_idx, 1],
+    s=150,
+    facecolors="none",
+    linewidths=2,
+    label=f"{k} Nachbarn"
+)
+
+# Verbindungs­linien (Abstände)
+for i in nn_idx:
+    plt.plot(
+        [test_object[0], X[i, 0]],
+        [test_object[1], X[i, 1]],
+        color="black",
+        linewidth=2
+    )
+
+# Testpunkt (grüner Punkt)
+prediction = predict(X, y, test_object, k)
+plt.scatter(
+    test_object[0],
+    test_object[1],
+    color="green",
+    s=120,
+    label=f"Testpunkt → {prediction}"
+)
+
+# Achsen & Titel
+plt.title(f"k-NN-Klassifikation (k={k})")
+plt.xlabel(title_x)
+plt.ylabel(title_y)
+plt.grid(True)
+
+# Kleine, unaufdringliche Legende
+plt.legend(fontsize=9, framealpha=0.8)
+
+# Anzeigen (Canvas)
+plt.show()

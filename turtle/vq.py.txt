@@ -1,0 +1,203 @@
+import pygame
+import random
+import math
+import pandas as pd
+
+# =========================
+# Konfiguration
+# =========================
+WIDTH = 600
+HEIGHT = 400
+STATUS_H = 24
+
+CSV_FILE = "masten_600x400_forest_noroad.csv"
+BG_FILE  = "mobilfunk_600x400_forest_noroad.png"
+
+HOUSE_RADIUS = 4
+TOWER_RADIUS = 10
+
+MIN_IMPROVEMENT = 0.5
+
+BLACK = (0, 0, 0)
+WHITE = (255, 255, 255)
+DARKGREY = (40, 40, 40)
+COLORS = [(0,140,0), (220,0,0), (0,0,200)]
+
+
+# =========================
+# Mathe / VQ
+# =========================
+def dist(a, b):
+    return math.hypot(a[0]-b[0], a[1]-b[1])
+
+def nearest(point, protos):
+    best = 0
+    best_d = dist(point, protos[0])
+    for i in range(1, len(protos)):
+        d = dist(point, protos[i])
+        if d < best_d:
+            best_d = d
+            best = i
+    return best
+
+def vq_round(points, protos):
+    order = list(range(len(points)))
+    random.shuffle(order)
+    protos = list(protos)
+
+    for i in order:
+        p = points[i]
+        j = nearest(p, protos)
+        protos[j] = ((protos[j][0] + p[0]) / 2,
+                     (protos[j][1] + p[1]) / 2)
+
+    assignment = [nearest(p, protos) for p in points]
+    total = sum(dist(p, protos[a]) for p, a in zip(points, assignment))
+    return protos, assignment, total
+
+
+# =========================
+# Initialisierung
+# =========================
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Vector Quantization – Mobilfunkmasten")
+    clock = pygame.time.Clock()
+    font = pygame.font.SysFont(None, 16)
+    bg = pygame.image.load(BG_FILE).convert()
+    bg = pygame.transform.scale(bg, (WIDTH, HEIGHT))
+    return {
+        "screen": screen,
+        "clock":clock,
+        "bg": bg,
+        "font": font
+    }
+
+def init_state(s):
+    daten = pd.read_csv(CSV_FILE, sep=";")
+    points = list(zip(daten["x"], daten["y"]))
+
+    def random_masts(k=3):
+        return [(random.uniform(0, WIDTH),
+                 random.uniform(0, HEIGHT-STATUS_H)) for _ in range(k)]
+
+    protos = random_masts()
+    assignment = [nearest(p, protos) for p in points]
+    total = sum(dist(p, protos[a]) for p, a in zip(points, assignment))    
+    s["points"]= points
+    s["protos"]= protos
+    s["assignment"]= assignment
+    s["dist"]= total
+    s["rounds"]= 0
+    s["show_lines"]= False
+    s["stopped"]= False
+    s["random_masts"]= random_masts
+    return s
+
+
+# =========================
+# EVENTS – JETZT SAUBER!
+# =========================
+def handle_events():
+    events = {
+        "quit": False,
+        "step": False,
+        "reset": False,
+        "toggle_lines": False
+    }
+
+    for e in pygame.event.get():
+        if e.type == pygame.QUIT:
+            events["quit"] = True
+
+        elif e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_ESCAPE:
+                events["quit"] = True
+            elif e.key == pygame.K_r:
+                events["reset"] = True
+            elif e.key == pygame.K_l:
+                events["toggle_lines"] = True
+
+        elif e.type == pygame.MOUSEBUTTONDOWN:
+            events["step"] = True
+
+    return events
+
+
+# =========================
+# Update
+# =========================
+def update_state(s, events):
+    if events["reset"]:
+        s=init_state(s)
+
+    if events["toggle_lines"]:
+        s["show_lines"] = not s["show_lines"]
+
+    if events["step"] and not s["stopped"]:
+        old = s["dist"]
+        new_protos, new_assignment, new_dist = vq_round(s["points"], s["protos"])
+        improvement = old - new_dist
+
+        # ✅ Runde IMMER übernehmen, damit man was sieht
+        s["protos"] = new_protos
+        s["assignment"] = new_assignment
+        s["dist"] = new_dist
+        s["rounds"] += 1
+
+        # ✅ erst danach ggf. stoppen
+        if improvement < MIN_IMPROVEMENT:
+            s["stopped"] = True
+
+
+# =========================
+# Zeichnen
+# =========================
+def draw_state(s):
+    scr = s["screen"]
+    scr.blit(s["bg"], (0,0))
+
+    if s["show_lines"]:
+        for p, a in zip(s["points"], s["assignment"]):
+            pygame.draw.line(scr, BLACK, p,
+                             (int(s["protos"][a][0]), int(s["protos"][a][1])), 1)
+
+    for p, a in zip(s["points"], s["assignment"]):
+        pygame.draw.circle(scr, BLACK, p, HOUSE_RADIUS+1)
+        pygame.draw.circle(scr, COLORS[a], p, HOUSE_RADIUS)
+
+    for i, p in enumerate(s["protos"]):
+        pygame.draw.circle(scr, WHITE, (int(p[0]), int(p[1])), TOWER_RADIUS)
+        pygame.draw.circle(scr, COLORS[i], (int(p[0]), int(p[1])), TOWER_RADIUS, 4)
+
+    pygame.draw.rect(scr, WHITE, (0, HEIGHT-STATUS_H, WIDTH, STATUS_H))
+    pygame.draw.line(scr, BLACK, (0, HEIGHT-STATUS_H), (WIDTH, HEIGHT-STATUS_H), 1)
+
+    txt = f"Klick: Schritt | R: neu | L: Linien | Iterationen: {s['rounds']} | Summe: {s['dist']:.2f}"
+    if s["stopped"]:
+        txt += " | STOP"
+
+    scr.blit(s["font"].render(txt, True, DARKGREY), (6, HEIGHT-STATUS_H+4))
+    pygame.display.flip()
+
+
+# =========================
+# Main Loop
+# =========================
+def main():
+    s = init()
+    s = init_state(s)
+    running = True
+    while running:
+        events = handle_events()
+        if events["quit"]:
+            break
+        update_state(s, events)
+        draw_state(s)
+        s["clock"].tick(60)
+
+    pygame.quit()
+
+
+main()

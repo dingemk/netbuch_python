@@ -1,0 +1,71 @@
+"""Ein roter Kreis kann mit den Pfeiltasten schnell bewegt werden.
+mit den Tasten g, b, und r können die Farben grün, blau und rot gewählt werden"""
+import pygame
+
+WIDTH = 650
+HEIGHT = 450
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0, 0)
+RED = (255, 0, 0, 0)
+GREEN = (0, 255, 0)
+BLUE = (0, 0, 255)
+LIGHTGREY = (240, 240, 240)
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    clock = pygame.time.Clock()
+    screen.fill(LIGHTGREY)  # Schwarzer Hintergrund
+    pygame.display.flip()
+    return screen, clock
+
+def draw_circle(screen,x, y, r, color): 
+    pygame.draw.circle(screen, color,  (x,y), r)
+
+
+def handle_events():
+    running = True
+    single_keys = []
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.KEYDOWN:
+            single_keys.append(event.key)
+    keys = pygame.key.get_pressed()
+    return running, keys, single_keys
+
+def main():
+    screen, clock = init()
+    x, y = 200, 300
+    radius = 30
+    color = RED
+    speed_x = 5
+    speed_y = 5
+    
+    running = True   
+    while running:
+        screen.fill(LIGHTGREY)
+        draw_circle(screen,x, y, radius, color)
+        running, keys, single_keys = handle_events()
+        # ---- KONTINUIERLICHE Bewegung ----
+        if keys[pygame.K_RIGHT]:
+            x += speed_x
+        if keys[pygame.K_LEFT]:
+            x -= speed_x
+        if keys[pygame.K_UP]:
+            y -= speed_y
+        if keys[pygame.K_DOWN]:
+            y += speed_y
+        # ---- EINMALIGE Aktionen ----
+        for key in single_keys:
+            if key == pygame.K_r:
+                color = RED
+            elif key == pygame.K_g:
+                color = GREEN
+            elif key == pygame.K_b:
+                color = BLUE
+        pygame.display.flip()
+        clock.tick(60)
+    pygame.quit()
+
+main()

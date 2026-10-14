@@ -1,0 +1,34 @@
+from jturtle import *
+import random
+import math
+# Beschreibe diese Funktion …
+def wirbel_zeichnen(groesse):
+  winkel = 45
+  repeat 8:
+    spirale_zeichnen(groesse, 15)
+    right(winkel)
+# Beschreibe diese Funktion …
+def spirale_zeichnen(groesse, laenge):
+  x_startwert = xcor()
+  y_startwert = ycor()
+  alter_kurs = heading()
+  spiralarm_zeichnen(groesse, laenge)
+  pu()
+  setpos(x_startwert,y_startwert)
+  setheading(alter_kurs)
+  pendown()
+# Beschreibe diese Funktion …
+def spiralarm_zeichnen(groesse, laenge):
+  while laenge <= groesse:
+    pu()
+    forward(laenge)
+    pendown()
+    zufallsgroesse = random.randint(5, round(laenge * 0.75))
+    color((random.randint(0,255),random.randint(0,255),random.randint(0,255)))
+    dot(zufallsgroesse)
+    left(10)
+    laenge = laenge * 1.015
+
+
+hideturtle()
+wirbel_zeichnen(22)

@@ -1,0 +1,112 @@
+import pygame
+import math
+
+
+# Farben
+SKY   = (170, 220, 255)
+GRASS = (90, 190, 90)
+SUN   = (255, 220, 60)
+WHITE = (255, 255, 255)
+
+HOUSE  = (235, 190, 140)
+ROOF   = (170, 70, 60)
+WINDOW = (190, 235, 255)
+DOOR   = (140, 95, 60)
+
+TREE_TRUNK = (120, 80, 40)
+TREE_LEAF  = (60, 160, 80)
+
+RAIN = (60, 120, 200)
+
+RAINBOW = [
+    (255, 60, 60),
+    (255, 140, 50),
+    (255, 230, 80),
+    (70, 210, 100),
+    (70, 150, 255),
+]
+
+def init():
+    pygame.init()
+    WIDTH, HEIGHT = 600, 400
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Verschiedene Formen")
+    clock = pygame.time.Clock()
+    return screen, clock
+
+def draw_cloud_with_rain(cx, cy):
+    # Wolke (Ellipsen)
+    pygame.draw.ellipse(screen, WHITE, (cx,      cy,     80, 40))
+    pygame.draw.ellipse(screen, WHITE, (cx + 30, cy - 20, 80, 50))
+    pygame.draw.ellipse(screen, WHITE, (cx + 60, cy,     80, 40))
+
+    # Regen (Linien)
+    for i in range(14):
+        x = cx + 18 + i * 8
+        y = cy + 42
+        pygame.draw.line(screen, RAIN, (x, y), (x, y + 28), 2)
+
+def draw_rainbow_upward():
+    # ∪-Form: nach oben geöffnet
+    cx, cy = 300, 150
+    r = 115
+    for i, col in enumerate(RAINBOW):
+        rr = r - i * 10
+        rect = (cx - rr, cy - rr, 2 * rr, 2 * rr)
+        pygame.draw.arc(
+            screen,
+            col,
+            rect,
+            0,
+            math.pi,
+            8
+        )
+
+def draw_scene():
+    # Hintergrund
+    screen.fill(SKY)
+    pygame.draw.rect(screen, GRASS, (0, 260, 600, 140))
+
+    # Sonne
+    pygame.draw.circle(screen, SUN, (70, 70), 30)
+
+    # Eine Wolke weiter rechts + Regen
+    draw_cloud_with_rain(420, 60)
+
+    # Regenbogen
+    draw_rainbow_upward()
+
+    # Haus 
+    # vorher: (220, 200, 160, 90)
+    pygame.draw.rect(screen, HOUSE, (200, 200, 200, 90))
+
+    # Dach (zur Hausbreite passend)
+    pygame.draw.polygon(screen, ROOF, [(180, 200), (300, 120), (420, 200)])
+
+    # Fenster (weiter auseinander)
+    pygame.draw.rect(screen, WINDOW, (225, 220, 40, 30))
+    pygame.draw.rect(screen, WINDOW, (335, 220, 40, 30))
+
+    # Tür (mittiger, überdeckt kein Fenster)
+    pygame.draw.rect(screen, DOOR, (280, 225, 40, 65))
+    pygame.draw.circle(screen, (255, 220, 100), (312, 260), 4)
+
+    # Baum
+    pygame.draw.rect(screen, TREE_TRUNK, (110, 210, 25, 80))
+    pygame.draw.circle(screen, TREE_LEAF, (122, 190), 35)
+    pygame.draw.circle(screen, TREE_LEAF, (95, 205), 30)
+    pygame.draw.circle(screen, TREE_LEAF, (150, 205), 30)
+
+def main():
+    screen, clock = init()
+    running = True
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+        draw_scene()
+        pygame.display.flip()
+        clock.tick(30)
+    pygame.quit()
+
+main()

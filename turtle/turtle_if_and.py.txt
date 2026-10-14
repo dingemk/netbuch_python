@@ -1,0 +1,29 @@
+from jturtle import *
+import random
+#zeichnet ein Quadrat, das vertikal in drei
+#gleich große Teile zerlegt ist
+def geteiltes_quadrat(breite):
+    gehe_auf_position(breite / -2, breite / - 2)
+    repeat 4:
+        forward(breite)
+        right(90)
+    gehe_auf_position(breite / - 6, breite / -2)
+    forward(breite)
+    gehe_auf_position(breite / 6, breite / -2)
+    forward(breite)
+
+#bewegt die Turtle auf die Position x, y ohne zu zeichnen
+def gehe_auf_position(x, y):
+    penup()
+    setpos(x, y)
+    pendown()
+
+hideturtle()
+geteiltes_quadrat(300)
+repeat 300:
+    gehe_auf_position(random.randint(-145, 145), random.randint(-145, 145))
+    if xcor() < 50 and xcor() > -50:
+        pencolor("purple")
+    else:
+        pencolor("red")
+    dot(5)

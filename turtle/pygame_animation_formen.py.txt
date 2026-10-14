@@ -1,0 +1,88 @@
+import pygame
+import random
+
+WIDTH = MAXWIDTH
+HEIGHT = MAXHEIGHT
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0, 0)
+BACKGROUNDCOLOR = (240, 240, 240)
+ANZAHL_KUGELN = 25
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen.fill(BACKGROUNDCOLOR)
+    pygame.display.set_caption("Bunte Bälle")
+    clock = pygame.time.Clock()
+    pygame.display.flip()
+    return screen, clock
+
+def get_circle_dict(x, y, r, col, speed_x, speed_y):
+    return {"x":x, "y":y, "radius": r, "color":col,"speed_x":speed_x, "speed_y":speed_y}
+
+def draw_circle(screen,c):
+    pygame.draw.circle(screen, c["color"], ( c["x"],c["y"]), c["radius"])
+
+def edge_left_right(c):
+    if c["x"] + c["radius"]> WIDTH or c["x"] - c["radius"] < 0:
+        return True
+    return False
+
+def edge_up_down(c):
+    if c["y"] + c["radius"]> HEIGHT or c["y"] - c["radius"] < 0:
+        return True
+    return False 
+
+def handle_events():
+    running = True
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+    return running
+
+def create_state():
+    state = {}
+    circles = []
+    for _ in range(ANZAHL_KUGELN):
+        radius = random.randint(10, 30)
+        x = random.randint(radius, WIDTH - radius)
+        y = random.randint(radius, HEIGHT - radius)
+        speed_x = random.randint(-2,2)
+        if speed_x == 0:
+            speed_x = speed_x + 1
+        speed_y = random.randint(-2,2)
+        if speed_y == 0:
+            speed_y = speed_y - 1
+        col = (random.randint(0, 255),random.randint(0, 255),random.randint(0, 255))
+        circles.append(get_circle_dict(x, y, radius, col, speed_x, speed_y ))
+    state = {"circles": circles}
+    return state
+
+def update_state(state):
+    for circle in (state["circles"]):
+        circle["x"]=circle["x"]+circle["speed_x"]
+        circle["y"]=circle["y"]+circle["speed_y"]
+        if edge_left_right(circle):
+            circle["speed_x"]=circle["speed_x"] * (-1)
+        if edge_up_down(circle):
+            circle["speed_y"]=circle["speed_y"] * (-1)
+
+def draw_state(screen, state):
+    for circle in state["circles"]:
+        pygame.draw.circle(screen, circle["color"], ( circle["x"], circle["y"]), circle["radius"])
+
+def main():
+    screen, clock = init()
+    state = create_state()
+    draw_state(screen, state)
+    running = True
+    while running:
+        screen.fill(BACKGROUNDCOLOR)
+        update_state(state)
+        draw_state(screen, state)
+        pygame.display.flip()
+        running = handle_events()
+        clock.tick(60)
+    pygame.quit()
+
+main()

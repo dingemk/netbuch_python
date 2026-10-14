@@ -1,0 +1,20 @@
+from jturtle import *
+"""Erstellt einen Halbkreis nach rechts drehend
+beginnen mit der momentanen Turtle-Position"""
+def halbkreis_rechts():
+    repeat 90:
+        forward(2)
+        right(2)
+
+"""Erstellt einen Halbkreis nach links drehend,
+beginnen mit der momentanen Turtle-Position"""
+def halbkreis_links():
+    repeat 90:
+        forward(2)
+        left(2)
+
+penup()
+setpos(-250, 0)
+pendown()
+halbkreis_rechts()
+halbkreis_links()

@@ -1,0 +1,41 @@
+import pygame
+
+WIDTH = 650
+HEIGHT = 450
+BLUE = (0, 0, 255)
+RED = (255, 0, 0)
+GREEN = (0, 255, 0)
+LIGHTGREY = (240, 240, 240)
+
+
+def init():
+    pygame.init()
+    screen = pygame.display.get_surface()
+    screen.fill(LIGHTGREY) 
+    pygame.display.flip()
+    return screen
+
+
+def handle_events():
+    global screen
+    for event in pygame.event.get():
+        if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 3:  # Rechte Maustaste
+                    return False
+                elif event.button == 1:
+                    pygame.draw.circle(screen, RED, event.pos, 20)
+                    return True
+    return True
+
+def main():
+    global screen
+    clock = pygame.time.Clock()
+    screen = init()
+    running = True
+    while running:
+        running  = handle_events()
+        pygame.display.flip()
+        clock.tick(60)
+    pygame.quit()
+
+main()

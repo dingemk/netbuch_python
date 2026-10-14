@@ -1,0 +1,233 @@
+import pygame
+import math
+import random
+import pandas as pd
+
+# Farben / Fenster
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+RED = (255, 0, 0)
+GREEN = (0, 180, 0)
+BLUE = (0, 0, 255)
+LIGHTGREY = (240, 240, 240)
+
+WIDTH = 640
+HEIGHT = 480
+
+
+# ----------------------------
+# Plot-Bereich (damit Achsen nicht ganz am Rand kleben)
+# ----------------------------
+MARGIN = 50
+PLOT_RECT = {"x": MARGIN, "y": MARGIN, "w": WIDTH - 2 * MARGIN, "h": HEIGHT - 2 * MARGIN}
+
+
+# ----------------------------
+# Init / Drawing Basics (dein Stil)
+# ----------------------------
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen.fill(LIGHTGREY)
+    pygame.display.set_caption("k-NN: Testpunkt per Klick")
+    pygame.display.flip()
+    return screen
+
+def draw_circle(screen, c, width=0):
+    pygame.draw.circle(screen, c["color"], (c["x"], c["y"]), c["radius"], width)
+
+def draw_line(screen, p1, p2, col=BLACK, w=2):
+    pygame.draw.line(screen, col, p1, p2, w)
+
+def draw_text(screen, text, x, y, col=BLACK, size=20):
+    font = pygame.font.SysFont(None, size)
+    img = font.render(text, True, col)
+    screen.blit(img, (x, y))
+
+
+# ----------------------------
+# Daten/Mapping
+# ----------------------------
+def load_kaefer_data(csv_path="Kaefer_203.csv"):
+    dataset = pd.read_csv(csv_path, sep=";", header=0)
+
+    title_x = dataset.columns[0]
+    title_y = dataset.columns[1]
+    title_typ = dataset.columns[2]
+
+    X = dataset[[title_x, title_y]].values.astype(float)
+    y = dataset[title_typ].values.tolist()
+
+    return X, y, title_x, title_y, title_typ
+
+def compute_bounds(X):
+    xmin = float(X[:, 0].min())
+    xmax = float(X[:, 0].max())
+    ymin = float(X[:, 1].min())
+    ymax = float(X[:, 1].max())
+
+    # etwas Luft
+    xpad = (xmax - xmin) * 0.08 if xmax > xmin else 1.0
+    ypad = (ymax - ymin) * 0.08 if ymax > ymin else 1.0
+    xmin -= xpad; xmax += xpad
+    ymin -= ypad; ymax += ypad
+
+    return xmin, xmax, ymin, ymax
+
+def data_to_screen(px, py, bounds):
+    xmin, xmax, ymin, ymax = bounds
+    # x -> rechts
+    sx = PLOT_RECT["x"] + (px - xmin) / (xmax - xmin) * PLOT_RECT["w"]
+    # y -> nach oben (pygame ist nach unten positiv)
+    sy = PLOT_RECT["y"] + PLOT_RECT["h"] - (py - ymin) / (ymax - ymin) * PLOT_RECT["h"]
+    return int(sx), int(sy)
+
+def screen_to_data(sx, sy, bounds):
+    xmin, xmax, ymin, ymax = bounds
+    px = xmin + (sx - PLOT_RECT["x"]) / PLOT_RECT["w"] * (xmax - xmin)
+    py = ymin + (PLOT_RECT["y"] + PLOT_RECT["h"] - sy) / PLOT_RECT["h"] * (ymax - ymin)
+    return float(px), float(py)
+
+def in_plot_area(pos):
+    x, y = pos
+    return (PLOT_RECT["x"] <= x <= PLOT_RECT["x"] + PLOT_RECT["w"] and
+            PLOT_RECT["y"] <= y <= PLOT_RECT["y"] + PLOT_RECT["h"])
+
+
+# ----------------------------
+# kNN
+# ----------------------------
+def calculate_distance(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+def nearest_neighbors(X, y, test_object, k):
+    dists = []
+    for i in range(len(X)):
+        d = calculate_distance(X[i], test_object)
+        dists.append((i, y[i], d))
+    dists.sort(key=lambda t: t[2])
+    return dists[:min(k, len(dists))]
+
+def predict(X, y, test_object, k):
+    nn = nearest_neighbors(X, y, test_object, k)
+    labels = [t[1] for t in nn]
+    # Mehrheitsvote
+    return max(set(labels), key=labels.count)
+
+
+# ----------------------------
+# Punkt-Objekte (dicts wie bei dir)
+# ----------------------------
+def get_circle_dict(x, y, r, col):
+    return {"x": x, "y": y, "radius": r, "color": col}
+
+def build_training_circles(X, y, bounds):
+    # Farben je Klasse
+    classes = sorted(list(set(y)))
+    palette = [BLUE, (255, 140, 0), (160, 0, 160), (0, 120, 120), (120, 120, 0)]
+    class_colors = {}
+    for i, c in enumerate(classes):
+        class_colors[c] = palette[i % len(palette)]
+
+    circles = []
+    for (px, py), label in zip(X, y):
+        sx, sy = data_to_screen(px, py, bounds)
+        circles.append(get_circle_dict(sx, sy, 5, class_colors[label]))
+
+    return circles, class_colors, classes
+
+
+# ----------------------------
+# Events (dein Stil) + Klick für Testpunkt
+# ----------------------------
+def handle_events(state):
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            return False
+
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            # Rechtsklick beendet wie bei dir
+            if event.button == 3:
+                return False
+
+            # Linksklick setzt Testpunkt
+            if event.button == 1:
+                if in_plot_area(event.pos):
+                    sx, sy = event.pos
+                    px, py = screen_to_data(sx, sy, state["bounds"])
+                    state["test_point_data"] = (px, py)
+
+    return True
+
+
+# ----------------------------
+# Main
+# ----------------------------
+def main():
+    clock = pygame.time.Clock()
+    screen = init()
+
+    # Daten laden
+    X, y, title_x, title_y, title_typ = load_kaefer_data("Kaefer_203.csv")
+    bounds = compute_bounds(X)
+
+    train_circles, class_colors, classes = build_training_circles(X, y, bounds)
+
+    # Startwerte
+    state = {
+        "bounds": bounds,
+        "k": 5,
+        "test_point_data": (10.0, 14.0)  # Startpunkt
+    }
+
+    running = True
+    while running:
+        screen.fill(LIGHTGREY)
+
+        # Plot-Rahmen
+        pygame.draw.rect(screen, (200, 200, 200),
+                         (PLOT_RECT["x"], PLOT_RECT["y"], PLOT_RECT["w"], PLOT_RECT["h"]), 2)
+
+        # Trainingspunkte
+        for c in train_circles:
+            draw_circle(screen, c)
+
+        # Legende (klein links oben)
+        lx = 10
+        ly = 10
+        draw_text(screen, "Legende:", lx, ly, BLACK, 18)
+        for i, cls in enumerate(classes):
+            pygame.draw.circle(screen, class_colors[cls], (lx + 10, ly + 30 + i * 18), 5)
+            draw_text(screen, f"{cls}", lx + 22, ly + 22 + i * 18, BLACK, 18)
+
+        # Testpunkt + kNN
+        tp = state["test_point_data"]
+        k = state["k"]
+
+        nn = nearest_neighbors(X, y, tp, k)
+        pred = predict(X, y, tp, k)
+
+        # Linien + Nachbarn markieren
+        tp_sx, tp_sy = data_to_screen(tp[0], tp[1], bounds)
+
+        for (idx, lbl, d) in nn:
+            sx, sy = data_to_screen(X[idx][0], X[idx][1], bounds)
+            draw_line(screen, (tp_sx, tp_sy), (sx, sy), BLACK, 2)
+            # Ring um Nachbarn
+            pygame.draw.circle(screen, BLACK, (sx, sy), 10, 2)
+
+        # Testpunkt (grün)
+        test_circle = {"x": tp_sx, "y": tp_sy, "radius": 7, "color": GREEN}
+        draw_circle(screen, test_circle)
+
+        # Info-Text
+        draw_text(screen, f"k={k} | Klick setzt Testpunkt | Vorhersage: {pred}",
+                  10, HEIGHT - 30, BLACK, 20)
+
+        pygame.display.flip()
+        running = handle_events(state)
+        clock.tick(60)
+
+    pygame.quit()
+
+main()

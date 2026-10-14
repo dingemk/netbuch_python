@@ -1,0 +1,16 @@
+from jturtle import *
+import random
+
+def zeichneKreis():
+    penup()
+    forward(200)
+    pendown()
+    pencolor((random.randint(0,255),random.randint(0,255),random.randint(0,255)))
+    dot(200)
+    penup()
+    backward(200)
+    pendown()
+
+for count in range(6):
+    zeichneKreis()
+    right(60)

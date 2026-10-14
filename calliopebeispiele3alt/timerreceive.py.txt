@@ -1,0 +1,27 @@
+import calliopemini as CM3
+import radio, neopixel
+np = neopixel.NeoPixel(CM3.pin_RGB, 3)
+radio.on()
+radio.config(group=12, power=5)   # muss identisch zum Sender sein
+
+while True:
+    nachricht = radio.receive()
+    if nachricht:
+        msg = nachricht.strip()
+        low = msg.lower()         # case-insensitiv vergleichen
+
+        if low == "1":
+            np[1] = (255, 0, 0)
+            np[1].show()     # Rot
+            CM3.display.scroll("START")
+
+        elif low == "2":
+            np[1]=(0, 255, 0)
+            np[1].show()    # Grün
+            CM3.display.scroll("STOP")
+
+        else:
+            # Debug: zeig unbekannte Nachrichten an
+            CM3.display.scroll(msg)
+
+    CM3.sleep(200)

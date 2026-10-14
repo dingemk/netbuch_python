@@ -1,0 +1,11 @@
+# Eigene Tonfolge mit Frequenz und Dauer abspielen
+import calliopemini as CM
+import music
+
+tonfolge = [(262, 500), (524, 250), (1048, 125)]
+while not CM.button_b.was_pressed():
+    for ton, dauer in tonfolge:
+        music.pitch(ton, dauer)
+    CM.sleep(100)
+
+

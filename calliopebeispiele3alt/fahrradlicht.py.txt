@@ -1,0 +1,15 @@
+import calliopemini as CM3
+unterer_schaltwert = 40
+oberer_schaltwert = 50
+while CM3.pin0.read_analog() < 900:  
+    light_level = CM3.display.read_light_level()  
+    if  light_level < unterer_schaltwert:      
+        CM3.display.show(CM3.Image('99999:'
+                                   '99999:'
+                                   '99999:'
+                                   '99999:'
+                                   '99999')) 
+    if light_level > oberer_schaltwert:
+        CM3.display.show("K")
+        CM3.display.clear()
+    CM3.sleep(1000)

@@ -1,0 +1,141 @@
+import pygame
+
+WIDTH = 600
+HEIGHT = 400
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+LIGHTGREY = (240, 240, 240)
+RED = (255, 0, 0)
+BLUE = (0, 0, 255)
+GREEN = (0, 255, 0)
+LEFT = 1
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen.fill(LIGHTGREY)
+    pygame.display.set_caption("Malen")
+    clock = pygame.time.Clock()
+    pygame.display.flip()
+    return screen, clock
+
+def draw_line(screen, start_pos, end_pos, color, line_width):
+    pygame.draw.line(screen, color, start_pos, end_pos, line_width)
+
+def get_button(x, y, w, h, c, t):
+    return {"rect":pygame.Rect(x, y, w, h),"color":c, "text":t}
+
+def draw_button(screen, button):
+    # Button-Rechteck zeichnen
+    pygame.draw.rect(screen, button["color"], button["rect"])
+    # Button-Text zeichnen
+    font = pygame.font.Font(None, 24)
+    text = font.render(button["text"], True, WHITE)
+    text_rect = text.get_rect(center=button["rect"].center)
+    screen.blit(text, text_rect)
+
+def is_button_clicked(pos, button):
+    """Prüft, ob der Button geklickt wurde"""
+    clicked = button["rect"].collidepoint(pos)
+    return clicked
+
+def create_state():
+    """Startzustand anlegen."""
+    button_list = []
+    del_button = get_button(5, HEIGHT - 35, 100, 30, BLUE, "Löschen")
+    button_list.append(del_button)
+    green_button = get_button(115, HEIGHT - 35, 50, 30, GREEN, "")
+    button_list.append(green_button)
+    blue_button = get_button(175, HEIGHT - 35, 50, 30, BLUE, "")
+    button_list.append(blue_button)
+    red_button = get_button(235, HEIGHT - 35, 50, 30, RED, "")
+    button_list.append(red_button)
+    state = {
+        "drawing": False,    # Wird gerade gemalt (Maustaste gedrückt)?
+        "from_pos": None,    # letzte Mausposition beim Zeichnen
+        "current_color": RED,   # Aktuelle Zeichenfarbe
+        "lines": [],          # Liste aller gezeichneten Liniensegmente
+        "buttons": button_list, #Liste aller Buttons
+        "show_color": {"x_start": WIDTH - 30,"y_start":HEIGHT - 15,"x_end": WIDTH - 10,"y_end":HEIGHT - 15, "linewidth":3,"color":RED, "line_width": 3} #zeigt die gewählte Farbe an
+    }
+    return state
+
+def update_state(state, mouse_pos, mouse_pressed, mouse_motion):
+    # 1) Maustaste gerade frisch gedrückt und wir zeichnen noch nicht?
+    if mouse_pressed and not state["drawing"]:
+        # Prüfen, ob auf einen Button geklickt wurde
+        for btn in state["buttons"]:
+            if is_button_clicked(mouse_pos, btn):
+                if btn["text"] == "":
+                     # Farbbutton
+                    state["current_color"] = btn["color"]
+                    state["show_color"]["color"]  = state["current_color"]
+                else:
+                    # "Löschen"-Button
+                    state["lines"] = []
+
+                # Wichtig: NICHT in den Zeichenmodus wechseln
+                return
+
+        # Kein Button geklickt → Zeichnen starten
+        state["drawing"] = True
+        state["from_pos"] = mouse_pos
+
+    # 2) Zeichnen beenden, wenn Taste losgelassen
+    if not mouse_pressed:
+        state["drawing"] = False
+
+    # 3) Linien zeichnen, solange gezogen wird
+    if state["drawing"] and state["from_pos"] is not None and mouse_motion: 
+        from_pos = state["from_pos"]
+        to_pos = mouse_pos
+        if from_pos != to_pos:
+            line = {"from_to": (from_pos, to_pos), "color": state["current_color"]}
+            state["lines"].append(line)
+            state["from_pos"] = to_pos
+
+def draw_state(screen, state):
+    screen.fill(LIGHTGREY)
+    for line in state["lines"]:
+        start_pos, end_pos = line["from_to"]
+        draw_line(screen, start_pos, end_pos, line["color"], 3)
+    for btn in state["buttons"]:
+        draw_button(screen, btn)
+    sc = state["show_color"]
+    draw_line(screen, (sc["x_start"], sc["y_start"]), (sc["x_end"], sc["y_end"]), sc["color"], sc["line_width"])
+    
+
+def handle_events():
+    running = True    
+    mouse_motion = False   
+    mouse_pos = pygame.mouse.get_pos()
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            mouse_pos = event.pos
+        if event.type == pygame.MOUSEBUTTONUP:
+            mouse_pos = event.pos
+        if event.type == pygame.MOUSEMOTION:
+            mouse_motion = True
+            mouse_pos = event.pos
+    mouse_pressed = pygame.mouse.get_pressed()[0]
+    return running, mouse_pos, mouse_pressed, mouse_motion
+
+def main():
+    screen, clock = init()
+    state = create_state()
+    running = True
+    
+    while running:
+        running, mouse_pos,mouse_pressed, mouse_motion = handle_events()
+        if not running:
+            break
+        update_state(state, mouse_pos, mouse_pressed, mouse_motion)
+        draw_state(screen, state)
+        pygame.display.flip()
+        clock.tick(60)
+    pygame.quit()
+
+main()

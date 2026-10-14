@@ -1,0 +1,27 @@
+from PIL import Image
+import numpy as np
+import matplotlib.pyplot as plt
+from wordcloud import WordCloud
+
+text = """
+net-schulbuch,
+Mathematik, Informatik,
+Geogebra, Niki, Turtle, HTML, Python, Kryptographie, Calliope,
+digital, interaktiv, individuelle Förderung 
+"""
+# read the mask image
+img = Image.open("wolke.png")
+imgmask = np.array(img)
+wc = WordCloud(height=img.height, width=img.width, background_color="white", 
+               max_words=100, repeat=True, 
+               mask=imgmask, colormap="inferno", 
+               contour_width=1, contour_color='steelblue')
+
+# generate word cloud
+wc.generate(text)
+
+# show
+plt.imshow(wc, interpolation='bilinear')
+plt.axis("off")
+plt.show()
+print("fertig")

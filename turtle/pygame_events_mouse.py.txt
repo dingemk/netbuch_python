@@ -1,0 +1,54 @@
+import pygame
+
+WIDTH = 650
+HEIGHT = 450
+BLUE = (0, 0, 255)
+RED = (255, 0, 0)
+GREEN = (0, 255, 0)
+LIGHTGREY = (240, 240, 240)
+COLOR = RED
+RADIUS = 30
+LEFT = 1
+
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen.fill(LIGHTGREY) 
+    pygame.display.set_caption("Klick-Kreise")
+    clock = pygame.Clock()
+    pygame.display.flip()
+    return screen, clock
+
+def handle_events():
+    running = True     # KEYDOWN Ereignisse
+    clicks = []      # MOUSEBUTTONDOWN Ereignisse
+    mouse_pos = pygame.mouse.get_pos()
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+        # einzelne Maus-Klicks
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            # event.button: 1=Links, 2=Mitte, 3=Rechts, 4/5=Scrollen
+            clicks.append(event.button)
+
+    return running, mouse_pos, clicks
+
+def draw(screen, pos):
+    pygame.draw.circle(screen, COLOR, pos, RADIUS)
+
+def main():
+    clock = pygame.time.Clock()
+    screen, clock = init()
+    running = True
+    while running:
+        running, mouse_pos, clicks  = handle_events()
+        if LEFT in clicks:
+            draw(screen, mouse_pos)
+        pygame.display.flip()
+        clock.tick(60)
+    pygame.quit()
+
+main()

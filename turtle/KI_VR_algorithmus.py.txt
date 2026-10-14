@@ -1,0 +1,224 @@
+import pygame
+import random
+import math
+import pandas as pd
+
+# =========================
+# Konfiguration
+# =========================
+WIDTH = 600
+HEIGHT = 400
+STATUS_H = 24
+
+CSV_FILE = "masten.csv"
+BG_FILE  = "mobilfunk.png"
+
+HOUSE_RADIUS = 4
+TOWER_RADIUS = 10
+
+# Stopp-Kriterium: wenn die Verbesserung nur noch sehr klein ist
+MIN_IMPROVEMENT = 0.5
+
+BLACK = (0, 0, 0)
+WHITE = (255, 255, 255)
+DARKGREY = (40, 40, 40)
+COLORS = [(0, 140, 0), (220, 0, 0), (0, 0, 200)]
+
+
+# ==========================================================
+# VQ (Vector Quantization) – wie im Schulbuch
+# ==========================================================
+def abstand(a, b):
+    dx = a[0] - b[0]
+    dy = a[1] - b[1]
+    return math.sqrt(dx * dx + dy * dy)
+
+def midpoint(a, b):
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+
+def besterPrototypFuerPunkt(state, punkt):
+    best = 0
+    best_d = math.inf
+    for i, proto in enumerate(state["protos"]):
+        d = abstand(punkt, proto)
+        if d < best_d:
+            best_d = d
+            best = i
+    return best
+
+def assign_points(state):
+    state["assignment"] = [besterPrototypFuerPunkt(state, pt) for pt in state["points"]]
+
+def summe_entfernungen(state):
+    s = 0.0
+    for pt, a in zip(state["points"], state["assignment"]):
+        s += abstand(pt, state["protos"][a])
+    return s
+
+def eineRunde(state):
+    """
+    Schulbuch-VQ:
+      Für jeden Datenpunkt D (zufällige Reihenfolge):
+        - bestP = nächster Prototyp
+        - verschiebe Prototyp in Richtung D (hier: genau Mitte)
+      Danach: Zuordnung + Distanz neu berechnen
+    """
+    idxs = list(range(len(state["points"])))
+    random.shuffle(idxs)
+
+    for i in idxs:
+        d = state["points"][i]
+        bestP = besterPrototypFuerPunkt(state, d)
+        state["protos"][bestP] = midpoint(d, state["protos"][bestP])
+
+    assign_points(state)
+    state["dist"] = summe_entfernungen(state)
+
+
+# =========================
+# Pygame: Init
+# =========================
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Vector Quantization – Mobilfunkmasten (Keyboard only)")
+    clock = pygame.time.Clock()
+    font = pygame.font.SysFont(None, 16)
+
+    bg = pygame.image.load(BG_FILE).convert()
+    bg = pygame.transform.scale(bg, (WIDTH, HEIGHT))
+
+    return {"screen": screen, "clock": clock, "bg": bg, "font": font}
+
+
+def init_state(s):
+    daten = pd.read_csv(CSV_FILE, sep=";")
+    points = list(zip(daten["x"].astype(int), daten["y"].astype(int)))
+
+    def random_masts(k=3):
+        return [[random.uniform(0, WIDTH), random.uniform(0, HEIGHT - STATUS_H)] for _ in range(k)]
+
+    s["points"] = points
+    s["protos"] = random_masts(3)
+    s["rounds"] = 0
+    s["show_lines"] = False
+    s["stopped"] = False
+    s["last_improvement"] = None
+
+    assign_points(s)
+    s["dist"] = summe_entfernungen(s)
+    return s
+
+
+# =========================
+# Events (NUR Tastatur)
+# =========================
+def handle_events():
+    events = {"quit": False, "step": False, "reset": False, "toggle_lines": False}
+
+    for e in pygame.event.get():
+        if e.type == pygame.QUIT:
+            events["quit"] = True
+
+        elif e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_ESCAPE:
+                events["quit"] = True
+
+            elif e.key == pygame.K_RIGHT:      # Schritt
+                events["step"] = True
+
+            elif e.key == pygame.K_r:          # Reset / neue zufällige Masten
+                events["reset"] = True
+
+            elif e.key == pygame.K_l:          # Linien an/aus
+                events["toggle_lines"] = True
+
+    return events
+
+
+# =========================
+# Update
+# =========================
+def update_state(s, events):
+    if events["reset"]:
+        # komplette Neuinitialisierung der Prototypen + Status
+        s = init_state(s)
+        pygame.event.clear()
+        pygame.event.pump()
+        return s
+
+    if events["toggle_lines"]:
+        s["show_lines"] = not s["show_lines"]
+
+    if events["step"] and not s["stopped"]:
+        old = s["dist"]
+        eineRunde(s)
+        improvement = old - s["dist"]
+
+        s["rounds"] += 1
+        s["last_improvement"] = improvement
+
+        # Stop: wenn Verbesserung noch positiv, aber kleiner als Schwellwert
+        if 0 <= improvement < MIN_IMPROVEMENT:
+            s["stopped"] = True
+
+    return s
+
+
+# =========================
+# Zeichnen
+# =========================
+def draw_state(s):
+    scr = s["screen"]
+    scr.blit(s["bg"], (0, 0))
+
+    if s["show_lines"]:
+        for pt, a in zip(s["points"], s["assignment"]):
+            tx, ty = s["protos"][a]
+            pygame.draw.line(scr, BLACK, pt, (int(tx), int(ty)), 1)
+
+    for pt, a in zip(s["points"], s["assignment"]):
+        pygame.draw.circle(scr, BLACK, pt, HOUSE_RADIUS + 1)
+        pygame.draw.circle(scr, COLORS[a], pt, HOUSE_RADIUS)
+
+    for i, p in enumerate(s["protos"]):
+        x, y = int(p[0]), int(p[1])
+        pygame.draw.circle(scr, WHITE, (x, y), TOWER_RADIUS)
+        pygame.draw.circle(scr, COLORS[i], (x, y), TOWER_RADIUS, 4)
+
+    pygame.draw.rect(scr, WHITE, (0, HEIGHT - STATUS_H, WIDTH, STATUS_H))
+    pygame.draw.line(scr, BLACK, (0, HEIGHT - STATUS_H), (WIDTH, HEIGHT - STATUS_H), 1)
+
+    imp = "" if s["last_improvement"] is None else f" | Δ={s['last_improvement']:.2f}"
+    stop = " | STOP" if s["stopped"] else ""
+
+    txt = (
+        "Rechtspfeil: Schritt | R: neu | L: Linien | "
+        f"Iterationen: {s['rounds']} | Summe: {s['dist']:.2f}{imp}{stop}"
+    )
+
+    scr.blit(s["font"].render(txt, True, DARKGREY), (6, HEIGHT - STATUS_H + 4))
+    pygame.display.flip()
+
+
+# =========================
+# Main Loop
+# =========================
+def main():
+    s = init()
+    s = init_state(s)
+
+    running = True
+    while running:
+        events = handle_events()
+        if events["quit"]:
+            break
+
+        s = update_state(s, events)
+        draw_state(s)
+        s["clock"].tick(60)
+
+    pygame.quit()
+
+
+main()

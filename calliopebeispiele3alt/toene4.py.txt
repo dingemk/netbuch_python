@@ -1,0 +1,11 @@
+# Eigene Tonfolge mit Frequenz und Dauer erzeugen und abspielen
+import calliopemini as CM
+import music
+
+melodie = ('r4:2', 'g', 'g', 'g', 'eb:8', 
+           'r:2', 'f', 'f', 'f', 'd:8')
+music.set_tempo(bpm=120) # beats per minute
+while not CM.button_b.was_pressed():
+    music.play(melodie)
+    CM.sleep(1000)
+

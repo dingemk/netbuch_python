@@ -1,0 +1,186 @@
+import pygame
+import random
+WIDTH = 640
+HEIGHT = 480
+TILE_SIZE = 40
+ROWS, COLS =  9, 14
+
+BLACK = (0, 0, 0)
+YELLOW = (255, 255, 0)
+BLUE = (0, 0, 255)
+WHITE = (255, 255, 255)
+RED = (255, 0, 0)
+
+# Einfache Karte: 0 = leer, 1 = Wand, 2 = Punkt
+
+# Pac-Man Startposition
+PAC_START = (1, 1)
+GHOST_START = (COLS // 2, ROWS //2)
+pacdir = 0
+
+def get_level():
+    level = []
+    row_wall   = [1] * (COLS + 2)
+    row_points = [1] + [2] * COLS + [1]
+
+    # oberer Rand (eigene Kopie)
+    level.append(row_wall.copy())
+
+    # Innenbereich: JEDES MAL eine KOPIE anhängen!
+    for _ in range(ROWS):
+        level.append(row_points.copy())
+
+    # unterer Rand (eigene Kopie)
+    level.append(row_wall.copy())
+    return level
+
+def get_images():
+    pac_img_raw0 = pygame.image.load("pacman.png").convert_alpha()
+    pac_img_raw1 = pygame.image.load("pac_unten.png").convert_alpha()
+    pac_img_raw2 = pygame.image.load("pac_links.png").convert_alpha()
+    pac_img_raw3 = pygame.image.load("pac_oben.png").convert_alpha()
+    ghost_img_raw = pygame.image.load("ghost1.png").convert_alpha()
+    pac_img0 = pygame.transform.scale(pac_img_raw0, (TILE_SIZE, TILE_SIZE))
+    pac_img1 = pygame.transform.scale(pac_img_raw1, (TILE_SIZE, TILE_SIZE))
+    pac_img2 = pygame.transform.scale(pac_img_raw2, (TILE_SIZE, TILE_SIZE))
+    pac_img3 = pygame.transform.scale(pac_img_raw3, (TILE_SIZE, TILE_SIZE))
+    pacimg = [pac_img0, pac_img1, pac_img2, pac_img3]
+    ghost_img = pygame.transform.scale(ghost_img_raw, (TILE_SIZE, TILE_SIZE))
+    return [pac_img0, pac_img1, pac_img2, pac_img3], ghost_img
+
+def init():
+  pygame.init()
+  screen = pygame.display.set_mode((WIDTH, HEIGHT))
+  return screen
+
+
+def draw_level(screen, level):
+    screen.fill(BLACK)
+    for y, row in enumerate(level):
+        for x, tile in enumerate(row):
+            rect = pygame.Rect(x*TILE_SIZE, y*TILE_SIZE, TILE_SIZE, TILE_SIZE)
+            if tile == 1:
+                pygame.draw.rect(screen, BLUE, rect)
+            elif tile == 2:
+                pygame.draw.circle(screen, WHITE, rect.center, 3)
+
+def draw_pac_ghost(screen, pac_pos, pacdir, ghost_pos):
+    global pac_images, ghost_image
+    px, py = pac_pos
+    gx, gy = ghost_pos
+
+    # Position berechnen (linke obere Ecke der Tile)
+    pac_x = px * TILE_SIZE
+    pac_y = py * TILE_SIZE
+    ghost_x = gx * TILE_SIZE
+    ghost_y = gy * TILE_SIZE
+
+    # Bilder zeichnen
+    screen.blit(pac_images[pacdir], (pac_x, pac_y))
+    screen.blit(ghost_image, (ghost_x, ghost_y))
+
+def move_pacman(keys_pressed, pos, level, pacdir):
+    x, y = pos
+    dx, dy = 0, 0
+    if keys_pressed[pygame.K_RIGHT]:
+        dx = 1
+        pacdir = 0
+    elif keys_pressed[pygame.K_DOWN]:
+        dy = 1
+        pacdir = 1
+    elif keys_pressed[pygame.K_LEFT]:
+        dx = -1
+        pacdir = 2
+    elif keys_pressed[pygame.K_UP]:
+        dy = -1
+        pacdir = 3
+    nx, ny = x+dx, y+dy
+    if 0 < ny <= ROWS and 0 < nx <= COLS and level[ny][nx] != 1 and (x, y)!=(nx, ny):
+        return (nx, ny), pacdir
+    return (x, y), pacdir
+
+def move_ghost(ghost_pos, level):
+    gx, gy = ghost_pos
+    new_gx = gx + random.randint(-1, 1)
+    new_gy = gy + random.randint(-1, 1)  # <-- vorher stand hier gx!
+    return (new_gx, new_gy)
+
+def ghost_pos_correct(ghost_pos, level):
+    correct = (
+        0 < ghost_pos[1] < ROWS
+        and 0 < ghost_pos[0] < COLS
+    )
+    correct = correct and level[ghost_pos[1]][ghost_pos[0]] != 1
+    return correct
+
+def new_score(pac_pos, score):
+    global level
+    if level[pac_pos[1]][pac_pos[0]] == 2:
+            level[pac_pos[1]][pac_pos[0]] = 0
+            return score+1
+    return score
+
+def pruefe_gewinn():
+    global level
+    gewonnen = all(2 not in row for row in level)
+    if gewonnen:
+        font = pygame.font.SysFont(None, 72)
+        win_text = font.render('Gewonnen! ESC zum Beenden.', True, YELLOW)
+        screen.blit(win_text, (20, ROWS*TILE_SIZE+80))
+        return True
+    return False
+
+def write_score(screen, score):
+    font = pygame.font.SysFont(None, 36)
+    text = font.render(f'Score: {score}', True, WHITE)
+    screen.blit(text, (20,(ROWS+2)*TILE_SIZE+10))
+
+def handle_events(keys_pressed):
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            return False, keys_pressed
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                return False, keys_pressed
+            elif event.key in [pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP]:
+                keys_pressed[event.key] = True
+        if event.type == pygame.KEYUP:
+            if event.key in [pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP]:
+                keys_pressed[event.key] = False
+    return True, keys_pressed
+
+def main():
+    global pac_images, ghost_image, level
+    screen = init()
+    clock = pygame.time.Clock()
+    keys_pressed = {pygame.K_RIGHT:False, pygame.K_LEFT:False, pygame.K_UP:False,pygame.K_DOWN:False} 
+    level = get_level()
+    pac_images, ghost_image = get_images()
+    pac_pos = PAC_START
+    ghost_pos = GHOST_START
+    direction = (0, 0)
+    pacdir = 0
+    score = 0
+    anzahl = 1
+    running = True
+    while running:
+        pac_pos, pacdir  = move_pacman(keys_pressed,pac_pos, level, pacdir)
+        new_pos = move_ghost(ghost_pos, level)
+        while not ghost_pos_correct(new_pos, level) or new_pos == ghost_pos:
+            new_pos = move_ghost(ghost_pos, level)
+        ghost_pos = new_pos
+        draw_level(screen, level)
+        draw_pac_ghost(screen, pac_pos, pacdir, ghost_pos)
+        score = new_score(pac_pos, score)
+        write_score(screen, score)
+        gewonnen = pruefe_gewinn()
+        if pac_pos == ghost_pos:
+            running = False       
+        pygame.display.flip()
+        if running:
+            running, keys_pressed = handle_events(keys_pressed)
+        clock.tick(8)
+    pygame.quit()
+
+if __name__ == '__main__':
+    main() 

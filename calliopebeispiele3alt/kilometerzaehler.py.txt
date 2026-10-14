@@ -1,0 +1,36 @@
+# Liste der Werte, die get_field_strength() liefert.
+import calliopemini as CM3
+
+# Prozedur wartet auf den Wechsel des Zustands 
+def warteAufWechsel(zustand=False):
+    grenze = 100000
+    while zustand == False:
+        zeigeCounter()
+        mFS = CM3.compass.get_field_strength() 
+        # mFS=magnetFeldStaerke
+        if mFS > grenze and zustand == False:
+            zustand = True
+            return zustand
+    while zustand == True:
+        zeigeCounter()        
+        mFS = CM3.compass.get_field_strength()
+        if mFS < grenze and zustand == True:
+            zustand = False
+            return zustand
+
+def zeigeCounter():
+    global counter
+    if CM3.button_a.is_pressed():
+        CM3.display.show(counter, delay=500, wait=False, clear=True)
+
+# Hauptprogramm
+aktZustand = False
+counter = 0
+while not CM3.button_b.was_pressed():
+    if aktZustand:
+        CM3.display.show(CM3.Image.YES, wait=False, clear=False)
+        counter = counter + 1
+    else:
+        CM3.display.show(CM3.Image.NO, wait=False, clear=False)
+    aktZustand = warteAufWechsel(aktZustand)
+    zeigeCounter()

@@ -1,0 +1,90 @@
+import pygame
+import random
+import math
+
+WIDTH = 650
+HEIGHT = 450
+BLUE = (0, 0, 255)
+RED = (255, 0, 0)
+GREEN = (0, 255, 0)
+LIGHTGREY = (240, 240, 240)
+LEFT = 1
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen.fill(LIGHTGREY) 
+    pygame.display.set_caption("Bälle klicken")
+    clock = pygame.time.Clock()
+    pygame.display.flip()
+    return screen, clock
+
+def random_color():
+    return (random.randint(0,255),random.randint(0,255),random.randint(0,255))
+
+def contains(c, pos):
+    if math.hypot(pos[0] - c["x"], pos[1] - c["y"]) < c["radius"]:
+        return True
+    return False
+
+def get_circle_dict(x, y, rad, col, speed_x, speed_y):
+    return {"x":x, "y": y, "color": col, "radius": rad, "speed_x":speed_x, "speed_y": speed_y}
+
+def create_state(n):
+    circle_list = []
+    for _ in range(n):
+        radius = random.randint(10, 40)
+        x = random.randint(radius, WIDTH - radius)
+        y = random.randint(radius, HEIGHT - radius)
+        speed_x = 0
+        speed_y = random.randint(1,5)
+        if speed_y == 0:
+            speed_y = speed_y - 1
+        col = (random.randint(0, 255),random.randint(0, 255),random.randint(0, 255))
+        circle_list.append(get_circle_dict(x,y, radius, col, speed_x, speed_y ))
+    return {"circles":circle_list}
+
+
+def update_state(state, m_pos, clicks):
+    temp = []
+    if LEFT in clicks:
+        for circle in state["circles"]:
+            if not contains(circle, m_pos):
+                temp.append(circle)
+        state["circles"] = temp 
+
+def draw_state(screen, state):
+    for circle in state["circles"]:
+        pygame.draw.circle(screen, circle["color"], ( circle["x"], circle["y"]), circle["radius"])
+
+def handle_events():
+    running = True     # KEYDOWN Ereignisse
+    clicks = []      # MOUSEBUTTONDOWN Ereignisse
+    mouse_pos = pygame.mouse.get_pos()
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+
+        # einzelne Maus-Klicks
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            # event.button: 1=Links, 2=Mitte, 3=Rechts, 4/5=Scrollen
+            clicks.append(event.button)
+            mouse_pos = pygame.mouse.get_pos()
+    return running, mouse_pos, clicks
+
+def main():
+    screen, clock = init()
+    running = True
+    state = create_state(10)
+    draw_state(screen, state)
+    while running:
+        running, mouse_pos, clicks  = handle_events()
+        screen.fill(LIGHTGREY)
+        update_state(state, mouse_pos, clicks)
+        draw_state(screen, state)
+        pygame.display.flip()   
+        clock.tick(60)
+    pygame.quit()
+
+main()

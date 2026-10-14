@@ -1,0 +1,73 @@
+import pygame
+
+# Bild-Datei anpassen:
+FILENAME = "turtle.png"   # z.B. "/home/pyodide/ball.png"
+
+LIGHTGREY = (240, 240, 240)
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))   # WIDTH/HEIGHT kommen aus dem Prefix
+    screen.fill(LIGHTGREY)
+    pygame.display.flip()
+    return screen
+
+def load_sprite(screen, filename):
+    try:
+        # convert_alpha NACH set_mode, damit Alpha funktioniert
+        img = pygame.image.load(filename).convert_alpha()
+    except Exception as e:
+        print("Bild konnte nicht geladen werden:", e)
+        # Fallback: 60x60 Dummy
+        img = pygame.Surface((60, 60), pygame.SRCALPHA)
+        pygame.draw.circle(img, (0, 120, 255), (30, 30), 30)
+    rect = img.get_rect(center=(WIDTH // 2, HEIGHT // 2))
+    return img, rect
+
+def draw(screen, img, rect):
+    screen.fill(LIGHTGREY)
+    screen.blit(img, rect)
+    pygame.display.flip()
+
+def handle_events(rect, dragging, grab_off):
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            return False, dragging, grab_off
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            return False, dragging, grab_off
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:  # Linke Taste: Drag starten, wenn auf Bild
+                if rect.collidepoint(event.pos):
+                    dragging = True
+                    # Offset merken, damit das Bild nicht springt
+                    gx, gy = event.pos[0] - rect.x, event.pos[1] - rect.y
+                    grab_off = (gx, gy)
+            elif event.button == 3:  # Rechte Taste: beenden (wie bei dir)
+                return False, dragging, grab_off
+        elif event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1:
+                dragging = False
+        elif event.type == pygame.MOUSEMOTION and dragging:
+            # Position anhand Maus minus Grab-Offset setzen
+            rect.x = event.pos[0] - grab_off[0]
+            rect.y = event.pos[1] - grab_off[1]
+            # Optional: im Fenster halten
+            rect.clamp_ip(pygame.Rect(0, 0, WIDTH, HEIGHT))
+    return True, dragging, grab_off
+
+def main():
+    screen = init()
+    img, rect = load_sprite(screen, FILENAME)
+    clock = pygame.time.Clock()
+    running = True
+    dragging = False
+    grab_off = (0, 0)
+
+    while running:
+        draw(screen, img, rect)
+        running, dragging, grab_off = handle_events(rect, dragging, grab_off)
+        clock.tick(60)  # CPU schonen
+
+    pygame.quit()
+
+main()

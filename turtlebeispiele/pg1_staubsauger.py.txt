@@ -1,0 +1,93 @@
+import pygame
+import math
+import random
+# mehrere Kreise
+
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0, 0)
+RED = (255, 0, 0, 0)
+GREEN = (0, 255, 0)
+BLUE = (0, 0, 255)
+LIGHTGREY = (240, 240, 240)
+WIDTH = 640
+HEIGHT = 480
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen.fill(LIGHTGREY)  
+    pygame.display.set_caption("Staubsaugerroboter")
+    pygame.display.flip()
+    return screen
+
+def draw_circle(screen,c):
+ pygame.draw.circle(screen, c["color"], ( c["x"],c["y"]), c["radius"])
+ 
+def edge_left_right(c):
+    if c["x"] + c["radius"]> WIDTH or c["x"] - c["radius"] < 0:
+        return True
+    return False
+    
+def edge_up_down(c):
+    if c["y"] + c["radius"]> HEIGHT or c["y"] - c["radius"] < 0:
+        return True
+    return False
+
+def get_circle_dict(x, y, r, col, dx, dy):
+    return {"x":x, "y":y, "radius": r, "color":col,"dx":dx, "dy":dy}
+
+def get_random_circle_list(n):
+    circle_list = []
+    for _ in range(n):
+        radius = 5
+        x = random.randint(radius, WIDTH - radius)
+        y = random.randint(radius, HEIGHT - radius)
+        dx = 0
+        dy = 0
+        col = BLACK
+        circle_list.append(get_circle_dict(x, y, radius, col, dx, dy ))
+    return circle_list
+
+def move_circle(c):
+    c["x"]=c["x"]+c["dx"]
+    c["y"]=c["y"]+c["dy"]
+
+def contains(c, d):
+    distance = math.hypot(c["x"]-d["x"],c["y"]-d["y"])
+    if distance < c["radius"]:
+        return True
+    return False
+
+def handle_events():
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+             return False
+        if event.type == pygame.MOUSEBUTTONDOWN:
+                if event.button == 3:  # Rechte Maustaste
+                    return False
+    return True
+
+def main():
+    clock = pygame.time.Clock()
+    screen = init()
+    dust = get_random_circle_list(100)
+    cleaner = get_circle_dict(200,200,30, RED, 2, 2)
+    running = True
+    while running:
+        screen.fill(LIGHTGREY)   
+        for d in dust:
+            draw_circle(screen, d)
+            if contains(cleaner, d):
+                dust.remove(d)
+        if edge_left_right(cleaner):
+                cleaner["dx"]=cleaner["dx"]* -1
+        if edge_up_down(cleaner):
+                cleaner["dy"]=cleaner["dy"]* -1 
+        move_circle(cleaner)
+        draw_circle(screen, cleaner)
+        pygame.display.flip()
+        running = handle_events()
+        clock.tick(60)
+    pygame.quit()
+
+main()

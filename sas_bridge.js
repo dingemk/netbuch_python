@@ -293,10 +293,28 @@
     return result === null ? "" : String(result);
   }
 
+  function cssColor(value, fallback = "black") {
+    // Python-Tupel werden beim JSON-Transport zu JavaScript-Arrays.
+    // Canvas erwartet dafuer rgb(...) bzw. rgba(...), nicht "255,0,0".
+    if (Array.isArray(value) && value.length >= 3) {
+      const channel = (entry) => Math.max(0, Math.min(255, Math.round(Number(entry) || 0)));
+      const red = channel(value[0]);
+      const green = channel(value[1]);
+      const blue = channel(value[2]);
+      if (value.length >= 4) {
+        const rawAlpha = Number(value[3]);
+        const alpha = Math.max(0, Math.min(1, rawAlpha > 1 ? rawAlpha / 255 : rawAlpha));
+        return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+      }
+      return `rgb(${red}, ${green}, ${blue})`;
+    }
+    return String(value ?? fallback);
+  }
+
   function applyPaint(context, shape) {
     const transparency = Math.max(0, Math.min(100, Number(shape.transparency) || 0));
     context.globalAlpha = 1 - transparency / 100;
-    context.fillStyle = String(shape.color ?? "black");
+    context.fillStyle = cssColor(shape.color, "black");
     if (shape.texture) {
       const image = getImage(shape.texture);
       if (image?.complete && image.naturalWidth) {
@@ -447,7 +465,7 @@
     canvas.style.display = "block";
     context.save();
     context.globalAlpha = 1;
-    context.fillStyle = String(scene.background ?? "white");
+    context.fillStyle = cssColor(scene.background, "white");
     context.fillRect(0, 0, canvas.width, canvas.height);
 
     for (const shape of scene.shapes || []) {

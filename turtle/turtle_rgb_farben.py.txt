@@ -1,0 +1,27 @@
+from jturtle import *
+
+def vorwaerts(laenge):
+    penup()
+    forward(laenge)
+    pendown()
+
+def rueckwaertesDrehen(laenge, winkel):
+    penup()
+    backward(laenge)
+    pendown()
+    right(winkel)
+
+def zeichneFarbkreis(durchmesser, farbe):
+    pencolor(farbe)
+    dot(durchmesser)
+
+hideturtle()
+vorwaerts(80)
+zeichneFarbkreis(50, (255,0,0))
+rueckwaertesDrehen(80, 120)
+vorwaerts(80)
+zeichneFarbkreis(50, (0,255,0))
+rueckwaertesDrehen(80, 120)
+vorwaerts(80)
+zeichneFarbkreis(50, (0,0,255))
+rueckwaertesDrehen(80, 120)

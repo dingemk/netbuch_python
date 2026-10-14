@@ -1,3 +1,5 @@
 .DS_Store
 *.zip
 turtle/Zoom.pkg
+__pycache__/
+*.py[cod]

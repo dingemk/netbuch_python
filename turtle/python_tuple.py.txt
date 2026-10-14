@@ -1,0 +1,8 @@
+# Funktion gibt ein Tupel zurück
+def min_max(liste):
+    return (min(liste), max(liste))
+    
+werte = [4, 7, 2, 9]
+spannen = min_max(werte) # spannen ist jetzt (2, 9)
+print("Kleinster Wert:", spannen[0])
+print("Größter Wert:", spannen[1])

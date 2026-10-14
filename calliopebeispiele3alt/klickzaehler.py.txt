@@ -1,0 +1,13 @@
+import calliopemini as CM3
+anzahl = 0
+while CM3.pin0.read_analog() < 900:
+    if CM3.button_a.was_pressed():
+        anzahl += 1
+        CM3.sleep(200)
+    if CM3.button_b.was_pressed():
+        anzahl -= 1
+        CM3.sleep(200)
+    if CM3.pin1.read_analog() > 800:
+        CM3.display.scroll(anzahl)
+    CM3.sleep(200)
+CM3.display.show(anzahl)

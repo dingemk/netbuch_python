@@ -1,0 +1,79 @@
+import pygame
+from datetime import datetime
+
+WIDTH = MAXWIDTH
+HEIGHT = MAXHEIGHT
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+RED = (255, 0, 0)
+GREEN = (0, 255, 0)
+BLUE = (0, 0, 255)
+LIGHTGREY = (240, 240, 240)
+DARKGREY = (50, 50, 50)
+
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    screen.fill(BLACK)
+    clock = pygame.time.Clock()
+    pygame.display.set_caption("Digitaluhr")
+    pygame.display.flip()
+    return screen, clock
+
+
+def draw_digital_clock(screen, time_str):
+    # Font für die Digitaluhr
+    font = pygame.font.Font(None, 120)
+    text = font.render(time_str, True, GREEN)
+    text_rect = text.get_rect(center=(WIDTH // 2, HEIGHT // 2))
+    
+    screen.blit(text, text_rect)
+
+
+def draw_date(screen, date_str):
+    # Font für das Datum
+    font = pygame.font.Font(None, 36)
+    text = font.render(date_str, True, WHITE)
+    text_rect = text.get_rect(center=(WIDTH // 2, HEIGHT // 2 + 100))
+    screen.blit(text, text_rect)
+
+
+def handle_events():
+    running = True
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+    return running
+
+
+def main():
+    screen, clock = init()
+    running = True
+    
+    while running:
+        # Aktuelle Zeit holen
+        now = datetime.now()
+        time_str = now.strftime("%H:%M:%S")
+        date_str = now.strftime("%d.%m.%Y")
+        
+        # Bildschirm löschen
+        screen.fill(BLACK)
+        
+        # Uhr zeichnen
+        draw_digital_clock(screen, time_str)
+        draw_date(screen, date_str)
+        
+        # Display aktualisieren
+        pygame.display.flip()
+        
+        # Events verarbeiten
+        running = handle_events()
+        
+        # FPS begrenzen
+        clock.tick(1)  # 1 FPS für Sekundenaktualisierung
+    
+    pygame.quit()
+
+
+main() 

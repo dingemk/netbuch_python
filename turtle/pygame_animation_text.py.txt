@@ -1,0 +1,65 @@
+import pygame
+
+# Konstanten
+WIDTH = 400
+HEIGHT = 100
+BACKGROUNDCOLOR = (0, 255, 255) #yellow
+TEXTCOLOR = (255, 0, 0)
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+FONT_SIZE = 60
+TEXT_SPEED = 1
+
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Lauftext")
+    clock = pygame.time.Clock()
+    screen.fill(BACKGROUNDCOLOR)
+    return screen, clock
+
+
+def handleEvents():
+    running = True
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+    return running
+
+def create_state():
+    text = input("Lauftext eingeben")
+    state = {"text":text, "x":WIDTH, "y": HEIGHT // 2 - FONT_SIZE // 2, "textwidth":FONT_SIZE}
+    return state
+
+
+def update_state(state):
+    state["x"] = state["x"] - TEXT_SPEED
+    if state["x"] + state["textwidth"] < 0:
+        state["x"] = WIDTH
+
+
+def draw_state(screen, state):
+    font = pygame.font.Font(None, FONT_SIZE)
+    text_surface = font.render(state["text"], True, TEXTCOLOR) 
+    state["textwidth"] = font.size(state["text"])[0]
+    screen.blit(text_surface, (state["x"], state["y"]))
+
+
+def main():
+    screen, clock = init()
+    state = create_state()
+    running = True
+    while running:
+        screen.fill(BACKGROUNDCOLOR)
+        draw_state(screen, state)
+        pygame.display.flip()
+        update_state(state)
+        running = handleEvents()
+        clock.tick(60)  # 60 FPS
+    
+    pygame.quit()
+
+
+main()
+

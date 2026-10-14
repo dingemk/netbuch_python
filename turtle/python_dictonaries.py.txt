@@ -1,0 +1,17 @@
+# Eine Liste, die mehrere "Schüler"-Dictionaries enthält 
+klassenliste = [ 
+    {"name": "Tom", "alter": 16, "stadt": "Berlin"}, 
+    {"name": "Lisa", "alter": 15, "stadt": "München"}, 
+    {"name": "Ben", "alter": 16, "stadt": "Hamburg"} ] 
+
+# Zugriff auf den ersten Schüler (ein Dictionary) 
+print(f"Erster Schüler: {klassenliste[0]}") 
+
+# Name des zweiten Schülers ausgeben
+print(f"Name des zweiten Schülers: {klassenliste[1]['name']}") 
+
+# Alle Schüler ausgeben, die 16 Jahre alt sind 
+print("\n--- Schüler, die 16 sind ---") 
+for schueler in klassenliste: 
+    if schueler["alter"] == 16: 
+        print(f"- {schueler['name']} aus {schueler['stadt']}")

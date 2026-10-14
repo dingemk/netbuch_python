@@ -1,0 +1,13 @@
+from jturtle import *
+fillcolor('red')
+begin_fill()
+repeat 8:
+    forward(100)
+    right(45)
+end_fill()
+fillcolor('blue')
+begin_fill()
+repeat 8:
+    forward(100)
+    left(45)
+end_fill()

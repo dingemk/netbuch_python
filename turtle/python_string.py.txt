@@ -1,0 +1,30 @@
+passwort="einsicherespasswort"
+# Kriterien initialisieren
+laenge_ok = False 
+zahl_enthalten = False 
+grossbuchstabe_am_anfang = False 
+# 1. Länge prüfen 
+if len(passwort) >= 8: 
+    laenge_ok = True
+
+# 2. Auf Zahlen prüfen 
+for zeichen in passwort: 
+    if zeichen.isdigit(): 
+        zahl_enthalten = True 
+        break # Schleife beenden, sobald eine Zahl gefunden wurde 
+
+# 3. Ersten Buchstaben prüfen 
+if passwort and passwort[0].isupper(): 
+    grossbuchstabe_am_anfang = True 
+
+# Gesamtergebnis ausgeben 
+if laenge_ok and zahl_enthalten and grossbuchstabe_am_anfang: 
+    print("Das Passwort ist sicher!") 
+else: 
+    print("Das Passwort ist unsicher. Bitte prüfen Sie die Kriterien:")
+    if not laenge_ok: 
+        print("- Es muss mindestens 8 Zeichen lang sein.") 
+    if not zahl_enthalten: 
+        print("- Es muss mindestens eine Zahl enthalten.") 
+    if not grossbuchstabe_am_anfang: 
+        print("- Es muss mit einem Großbuchstaben beginnen.")

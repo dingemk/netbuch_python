@@ -1,0 +1,63 @@
+import calliopemini as CM3
+import neopixel
+
+G = 1023             # 1 g in milli-g (MakeCode/MicroPython-Konvention)
+SCHWELLE = 200         # Schwellwert in milli-g: 0.2 g
+MESSUNGEN = 4            # kleine Glättung, reduziert Rauschen
+leds = neopixel.NeoPixel(CM3.pin_RGB, 3)
+
+def bewegt():
+    wert = 0
+    for i in range(MESSUNGEN):
+        x, y, z = CM3.accelerometer.get_values()  # milli-g je Achse
+        beschleunigung = (x*x + y*y + z*z) ** 0.5
+        wert = wert + beschleunigung
+    durchschnitt = wert / MESSUNGEN
+    if abs(durchschnitt - G) > SCHWELLE:
+        return True
+    return False
+
+def gedrueckt_a(zaehlen_an):
+    if CM3.button_a.was_pressed():
+        zaehlen_an = not zaehlen_an
+        if zaehlen_an:
+            CM3.display.set_pixel(2,2,7)
+        else:
+            CM3.display.clear()
+    return zaehlen_an
+
+def gedrueckt_b(schritte, zaehlen_an):
+    if CM3.button_b.was_pressed():
+        CM3.display.show(schritte // 2)
+        CM3.sleep(1000)
+    if zaehlen_an:
+        CM3.display.clear()
+        CM3.display.set_pixel(2,2,7)
+
+
+def zaehlen(zaehlen_an, schritte):
+    global leds
+    if zaehlen_an:
+        if bewegt():
+            leds[0]=(255,0,0)
+            leds.show()
+            schritte+=1
+            CM3.sleep(400)
+            leds[0]=(0,0,0)
+            leds.show()
+    return schritte
+
+schritte = 0
+zaehlen_an = False 
+while CM3.pin0.read_analog() < 900:
+    zaehlen_an = gedrueckt_a(zaehlen_an)
+    schritte = zaehlen(zaehlen_an, schritte)
+    gedrueckt_b(schritte, zaehlen_an)
+CM3.display.scroll("Ende")
+
+
+
+
+
+
+

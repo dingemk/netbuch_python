@@ -1,0 +1,38 @@
+import calliope_mini as CM2
+import neopixel
+import radio
+# from microbit import sleep  # (falls du lieber microbit.sleep nutzen willst)
+
+def setze_zeit():
+    zeit = 0   # Millisekunden
+    CM2.display.scroll("Zeit")
+    while not CM2.button_a.was_pressed():   # A = fertig
+        if CM2.button_b.was_pressed():      # B = +10 s
+            zeit += 10000
+            CM2.display.show(str(zeit // 1000))  # kurz in Sekunden anzeigen
+            CM2.sleep(150)  # Entprellen; sonst rast die Zahl davon
+        else:
+            CM2.sleep(20)   # CPU schonen
+    return zeit
+
+radio.on()
+radio.config(group=12, power=5)
+
+# Zeit wählen
+zeit = setze_zeit()
+
+# Start
+last_time = CM2.running_time()
+CM2.led.set_colors(255, 0, 0)   # rot
+radio.send("1")
+gesendet = False
+
+while True:                        # ← richtig so
+    thistime = CM2.running_time()
+    dif = thistime - last_time     # seit Start vergangene Zeit
+    if (dif >= zeit) and (not gesendet):
+        CM2.led.set_colors(0, 255, 0)
+        radio.send("2")
+        gesendet = True
+
+    CM2.sleep(20)  # Loop etwas drosseln

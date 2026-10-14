@@ -1,0 +1,23 @@
+#Funktionen mit Parametern
+from jturtle import *
+
+#zeichnet ein regelmäßiges N-Eck
+#n: Anzahl der Ecken
+#laenge: Seitenlänge
+def n_eck(anzahl_ecken, laenge):
+    drehwinkel = 360/ anzahl_ecken
+    repeat anzahl_ecken:
+        forward(laenge)
+        right(drehwinkel)
+
+#Bewegt die Turtle zur Position x, y ohne zu zeichnen
+def gehe_auf_position(x, y):
+    penup()
+    setpos(x, y)
+    pendown()
+
+ecken = 8
+gehe_auf_position(-250, -75)
+repeat 6:
+    n_eck(ecken, 150)
+    ecken = ecken - 1

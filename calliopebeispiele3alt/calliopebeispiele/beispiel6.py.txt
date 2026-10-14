@@ -1,0 +1,20 @@
+from jturtle import *
+import random
+
+def teilkreis():
+  repeat 12:
+    forward(20)
+    right(10)
+
+def blatt():
+  fillcolor((random.randint(0,255),random.randint(0,255),random.randint(0,255)))
+  begin_fill()
+  teilkreis()
+  right(60)
+  teilkreis()
+  right(60)
+  end_fill()
+
+repeat 10:
+  blatt()
+  right(36)

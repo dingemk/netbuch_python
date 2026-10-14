@@ -1,0 +1,71 @@
+# Die Dateien laeufer_links.png, laeufer_rechts.png und landschaft.png müssen for Start
+# des Programms hochgeladen werden.
+import pygame
+
+WIDTH, HEIGHT = 650, 450 #Breite und Höhe der Ziechnfläche
+
+def init():
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("Laufanimation")
+    return screen
+
+def handle_events():
+    running = True
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+    return running
+
+def load_images():
+    bg = pygame.image.load("landschaft.png")
+    laeufer_rechts = pygame.image.load("laeufer_rechts.png")
+    laeufer_links = pygame.image.load("laeufer_links.png")
+    return {
+        "background": bg,
+        "frames": [laeufer_rechts, laeufer_links],
+    }
+
+def create_state(images):
+    height_laeufer = images["frames"][0].get_height()
+    width_laeufer = images["frames"][0].get_width()
+    state = {
+        "background":images["background"],
+        "laeufer": images["frames"],
+        "laeufer_x": 20,
+        "direction":0,
+        "laeufer_y": HEIGHT - height_laeufer - 10,
+        "laeufer_width": width_laeufer,
+        "laeufer_speed": 1
+    }
+    return state
+
+def update_state(state):
+    if state["laeufer_x"] + state["laeufer_width"] > WIDTH:
+        state["direction"] = 1
+        state["laeufer_speed"] = -1
+    elif state["laeufer_x"] < 9:
+        state["direction"] = 0
+        state["laeufer_speed"] = 1
+    state["laeufer_x"] += state["laeufer_speed"]
+
+def draw_state(screen, state):
+    screen.blit(state["background"], (0, 0))
+    screen.blit(state["laeufer"][state["direction"]], (state["laeufer_x"], state["laeufer_y"]))
+    pygame.display.flip()
+
+def main():
+    screen = init()
+    clock = pygame.time.Clock()
+    images = load_images()
+    state = create_state(images)
+    draw_state(screen, state)
+    running = True
+    while running:
+        running = handle_events()
+        update_state(state)
+        draw_state(screen, state)
+        clock.tick(60)
+    pygame.quit()
+
+main()

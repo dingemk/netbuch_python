@@ -1,0 +1,13 @@
+from jturtle import *
+
+def baum(laenge):
+    if laenge < 2:
+        return
+    forward(laenge)
+    right(30)
+    baum(laenge / 2)
+    left(60)
+    baum(laenge / 2)
+    right(30)
+    backward(laenge)
+baum(150)

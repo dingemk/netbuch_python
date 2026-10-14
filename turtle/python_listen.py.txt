@@ -1,0 +1,11 @@
+noten_anzahl = [3, 6, 7, 3, 2, 0] # Liste mit der Anzahl der Schüler pro Note 
+# Berechnung der Summe aller Noten 
+summe = 0 
+for note in range(6): 
+# note läuft von 0 bis 5 
+    summe += (note + 1) * noten_anzahl[note] 
+# Berechnung der Gesamtanzahl der Schüler 
+anzahl_schueler = sum(noten_anzahl) 
+# Berechnung des Durchschnitts 
+durchschnitt = summe / anzahl_schueler 
+print(f"Durchschnittsnote: {durchschnitt}")

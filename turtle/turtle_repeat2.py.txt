@@ -1,0 +1,7 @@
+from jturtle import *
+pencolor('magenta')
+repeat 9:
+    forward(150)
+    dot(30)
+    backward(150)
+    right(40)
