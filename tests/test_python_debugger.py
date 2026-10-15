@@ -1,4 +1,5 @@
 import importlib.util
+from importlib.machinery import SourceFileLoader
 import builtins
 import json
 from pathlib import Path
@@ -14,7 +15,8 @@ ffi = types.ModuleType("pyodide.ffi")
 ffi.run_sync = lambda value: value
 sys.modules.setdefault("pyodide", types.ModuleType("pyodide"))
 sys.modules["pyodide.ffi"] = ffi
-spec = importlib.util.spec_from_file_location("browser_debugger", Path(__file__).parents[1] / "lib/python-debugger.py")
+loader = SourceFileLoader("browser_debugger", str(Path(__file__).parents[1] / "lib/python-debugger.py.txt"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
 engine = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(engine)
 
@@ -58,6 +60,27 @@ def execute(code, actions=None, breakpoints=None):
 
 
 class DebuggerTests(unittest.TestCase):
+    def test_program_globals_include_standard_builtins(self):
+        bridge = execute("assert '__builtins__' in globals()\nprint(__builtins__['len']([1, 2]))\n")
+        self.assertEqual(bridge.result["state"], "finished", bridge.result["message"])
+        self.assertEqual(bridge.text, "2\n")
+
+    def test_datetime_strftime_in_module_and_function(self):
+        source = (
+            "from datetime import datetime\n"
+            "now = datetime(2026, 1, 27, 13, 45, 6)\n"
+            "time_str = now.strftime('%H:%M:%S')\n"
+            "date_str = now.strftime('%d.%m.%Y')\n"
+            "def format_time(value):\n"
+            "    return value.strftime('%H:%M:%S')\n"
+            "print(time_str, date_str, format_time(now))\n"
+        )
+        for actions in ([], ["over"] * 10, ["into"] * 10):
+            with self.subTest(actions=actions):
+                bridge = execute(source, actions)
+                self.assertEqual(bridge.result["state"], "finished", bridge.result["message"])
+                self.assertEqual(bridge.text, "13:45:06 27.01.2026 13:45:06\n")
+
     def test_pygame_ide_dimensions_are_scoped_and_do_not_shift_lines(self):
         pygame = types.ModuleType("pygame")
         pygame.init = pygame.quit = lambda: None

@@ -1,11 +1,13 @@
 import importlib.util
+from importlib.machinery import SourceFileLoader
 import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 
-spec = importlib.util.spec_from_file_location("python_syntax", Path(__file__).parents[1] / "lib/python-syntax.py")
+loader = SourceFileLoader("python_syntax", str(Path(__file__).parents[1] / "lib/python-syntax.py.txt"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
 checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)
 

@@ -5,42 +5,56 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hilfe – Bedienung</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
 </head>
 
 <body class="bg-white">
   <div class="container p-4">
 
-    <div class="d-flex justify-content-between align-items-center mb-0">
-      <h3 class="mb-0">Bedienung &amp; Oberfläche</h3>
+    <div class="d-flex justify-content-between align-items-start gap-3 mb-0">
+      <h1 class="h3 mb-0">Bedienung &amp; Oberfläche</h1>
       <a class="btn btn-outline-secondary btn-sm" href="index.html">← Zurück</a>
     </div>
 
     <p class="text-muted mt-3">
-      Kurzanleitung zur IDE
+      Programme schreiben, ausführen und mit dem Debugger Schritt für Schritt untersuchen.
     </p>
 
-    <!-- IDE Screenshot -->
-    <div class="mb-5 px-3">
-      <img src="netbuchpython.png" alt="IDE Oberfläche" class="img-fluid border">
-    </div>
+    <nav aria-label="In diesem Kapitel" class="d-flex flex-wrap gap-3 mb-4">
+      <a href="#bereiche">Oberfläche</a>
+      <a href="#debuggen">Debuggen</a>
+      <a href="#fehler">Fehler finden</a>
+      <a href="#menue">Menü &amp; Layout</a>
+    </nav>
 
-    <h5 class="mt-4">Wichtige Bereiche</h5>
+    <figure class="mb-4">
+      <img src="debugger.png" alt="IDE im Debugmodus: links die gelb markierte nächste Anweisung, rechts die Debug-Steuerung und die Variablen x und y." class="img-fluid border" width="1200" height="340">
+      <figcaption class="text-muted small mt-2">Debugmodus: Die gelbe Zeile wird als Nächstes ausgeführt.</figcaption>
+    </figure>
+
+    <h2 id="bereiche" class="h5 mt-4">Wichtige Bereiche</h2>
     <ul>
       <li>
         <strong>Editor</strong> (links) – Python-Code bearbeiten.
-        Der Inhalt wird automatisch gespeichert und nach einem Neustart oder Reset
-        wieder geladen, sofern der Browser-Cache nicht gelöscht wurde.
+        Der Inhalt wird in der aktuellen Browsersitzung zwischengespeichert und
+        beim Neuladen wiederhergestellt. Sichere wichtige Programme zusätzlich
+        über <strong>Menü → Programm speichern</strong> als Datei.
       </li>
-      <li><strong>Canvas</strong> (rechts oben) – Grafik-Ausgabe (Turtle, Pygame, Matplotlib).</li>
-      <li><strong>Output</strong> (rechts unten) – Textausgabe, Log-Meldungen.</li>
+      <li><strong>Canvas</strong> – Grafik-Ausgabe für Turtle, SaS, Pygame und Matplotlib.</li>
+      <li><strong>Output</strong> – Textausgabe von <code>print()</code>, Statusmeldungen und Fehler.</li>
       <li><strong>Dateien</strong> (Panel) – hochgeladene Dateien verwalten.</li>
+      <li><strong>Debugger</strong> – erscheint beim Debuggen rechts mit Steuerung, Variablen und Aufrufstack.</li>
     </ul>
 
-    <h5 class="mt-4">Wichtige Tasten</h5>
-    <ul class="list-unstyled mb-5">
+    <h2 class="h5 mt-4">Wichtige Tasten</h2>
+    <ul class="list-unstyled mb-4">
       <li class="mb-2">
         <img src="run.png" alt="Run" style="height:26px; vertical-align:middle;" class="me-2">
-        <strong>Run</strong> – Code im Browser ausführen.
+        <strong>Ausführen</strong> – das ganze Programm starten, auch mit <kbd>Shift</kbd> + <kbd>Enter</kbd>.
+      </li>
+      <li class="mb-2">
+        <span class="d-inline-flex align-items-center justify-content-center bg-success text-white rounded me-2" style="width:30px;height:26px;" aria-hidden="true"><i class="bi bi-bug"></i></span>
+        <strong>Debugger starten</strong> – der grüne Button mit dem Käfer neben dem Ausführen-Button startet den Debugmodus.
       </li>
       <li class="mb-2">
         <img src="reset.png" alt="Notfall-Reset" style="height:26px; vertical-align:middle;" class="me-2">
@@ -50,10 +64,113 @@
       <li class="mb-2"><strong>Löschen</strong> – Editor, Leinwand oder Ausgabe leeren.</li>
     </ul>
 
-    <!-- ======================= -->
-    <!-- MENÜ: Bild links, Text rechts -->
-    <!-- ======================= -->
-    <h5 class="mt-5 mb-3">Menü (☰)</h5>
+    <h2 id="debuggen" class="h5 mt-5">Programme debuggen</h2>
+    <p>
+      Beim Debuggen hält das Programm an, damit du seine nächsten Schritte und
+      die aktuellen Variablenwerte untersuchen kannst. Der Debugger führt deinen
+      Code wirklich aus: Ausgaben und Zeichnungen entstehen während des Debuglaufs.
+    </p>
+    <ol>
+      <li>Schreibe oder öffne ein Programm und wähle unter <strong>Menü → Hardware</strong> die Einstellung <strong>keine Hardware</strong>.</li>
+      <li>Klicke oder tippe auf den grünen <strong>Debugger-Button</strong> mit dem Käfer.</li>
+      <li>Warte auf <strong>Angehalten · Zeile …</strong>. Die gelbe Zeile ist die nächste Anweisung, nicht die zuletzt ausgeführte.</li>
+      <li>Führe mit <strong>Nächste Zeile</strong> einen Schritt aus und beobachte die Variablen sowie die Ausgabe.</li>
+    </ol>
+
+    <h3 class="h6 mt-4">Die Tasten im Debugfenster</h3>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <caption class="visually-hidden">Debug-Steuerung und ihre Bedeutung</caption>
+        <thead><tr><th scope="col">Symbol</th><th scope="col">Funktion</th><th scope="col">Wirkung</th></tr></thead>
+        <tbody>
+          <tr><td><i class="bi bi-arrow-right" aria-hidden="true"></i></td><th scope="row">Nächste Zeile (Step Over)</th><td>Führt die nächste Anweisung aus. Eine aufgerufene Funktion wird dabei als Ganzes ausgeführt.</td></tr>
+          <tr><td><i class="bi bi-arrow-down-right" aria-hidden="true"></i></td><th scope="row">In Funktion hinein (Step Into)</th><td>Geht bei einem Aufruf in eine eigene Funktion, damit du deren Anweisungen einzeln verfolgen kannst.</td></tr>
+          <tr><td><i class="bi bi-arrow-up-right" aria-hidden="true"></i></td><th scope="row">Aus Funktion heraus (Step Out)</th><td>Führt die aktuelle Funktion bis zur Rückkehr aus. Im Hauptprogramm ist diese Taste nicht verfügbar.</td></tr>
+          <tr><td><i class="bi bi-play-fill" aria-hidden="true"></i></td><th scope="row">Fortsetzen</th><td>Läuft bis zum nächsten Haltepunkt oder bis zum Programmende weiter.</td></tr>
+          <tr><td><i class="bi bi-stop-fill" aria-hidden="true"></i></td><th scope="row">Stoppen</th><td>Beendet den aktuellen Debuglauf.</td></tr>
+          <tr><td><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></td><th scope="row">Neu starten</th><td>Startet nach dem Beenden oder Stoppen einen neuen Debuglauf mit frischen Variablen.</td></tr>
+          <tr><td><i class="bi bi-x-lg" aria-hidden="true"></i></td><th scope="row">Debugger schließen</th><td>Beendet den Debuglauf und schließt das Debugfenster. Danach kannst du wieder normal ausführen.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small text-muted">Am Computer zeigen die Tasten beim Darüberfahren ihren Namen an. Während das Programm läuft, sind die Einzelschritt-Tasten nicht verfügbar.</p>
+
+    <h3 class="h6 mt-4">Haltepunkte setzen</h3>
+    <p>
+      Klicke oder tippe auf eine Zeilennummer oder den linken Editorrand.
+      Ein roter Punkt kennzeichnet den Haltepunkt; erneutes Anklicken entfernt ihn.
+      Mit <strong>Fortsetzen</strong> läuft das Programm bis zu einem solchen Halt.
+      Setze Haltepunkte auf ausführbare Anweisungen, nicht auf Leerzeilen oder Kommentare.
+      In einer Schleife kann dieselbe Zeile mehrfach erreicht werden.
+    </p>
+
+    <h3 class="h6 mt-4">Variablen, Aufrufstack und Eingaben</h3>
+    <ul>
+      <li><strong>Variablen</strong> zeigt Name, Typ und Wert beim aktuellen Halt. Neue oder geänderte Werte werden grün hervorgehoben. Listen und Dictionaries erscheinen als gekürzte Vorschau.</li>
+      <li>Mit <strong>Aktueller Aufruf</strong> siehst du die lokalen Variablen der ausgewählten Funktion; mit <strong>Global</strong> die globalen Variablen des Programms.</li>
+      <li>Der <strong>Aufrufstack</strong> zeigt die aktiven Funktionsaufrufe. Wähle dort einen Aufruf und wechsle zurück zu <strong>Variablen</strong>, um seine Werte zu prüfen.</li>
+      <li>Bei <code>input()</code> erscheint im Debugfenster ein Eingabefeld. Gib deine Antwort ein und bestätige sie mit dem Häkchen oder der Eingabetaste.</li>
+    </ul>
+    <p>
+      Während eines Debuglaufs ist der Editor schreibgeschützt. Zum Ändern des
+      Programms zuerst <strong>Stoppen</strong> oder den Debugger schließen.
+      Änderungen am Quelltext entfernen vorhandene Haltepunkte; setze sie danach neu.
+    </p>
+
+    <h3 class="h6 mt-4">Ein kleines Beispiel</h3>
+    <pre class="bg-light border p-3"><code>x = 5
+y = 10
+z = x + y
+print(z)</code></pre>
+    <p>
+      Starte den Debugger und klicke zweimal auf <strong>Nächste Zeile</strong>.
+      Nun ist <code>z = x + y</code> gelb markiert. In der Variablenanzeige stehen
+      <code>x = 5</code> und <code>y = 10</code>; <code>z</code> ist noch nicht definiert.
+      Nach dem nächsten Schritt erscheint <code>z = 15</code>. Erst beim Ausführen
+      von <code>print(z)</code> erscheint die Zahl im Output.
+    </p>
+
+    <h3 class="h6 mt-4">Grafikprogramme und iPad</h3>
+    <p>
+      Normale Python-Programme, Turtle (<code>turtle</code> und <code>jturtle</code>),
+      SaS (<code>sas</code>, <code>sasio</code>) und Matplotlib lassen sich auch auf
+      dem iPad debuggen. Wähle für Grafikprogramme <strong>Canvas + Output</strong>,
+      damit die Zeichnung sichtbar ist. Ausgeführte Zeichenbefehle werden bis zum
+      nächsten Halt dargestellt. Bei Pygame wird eine Zeichnung mit
+      <code>pygame.display.flip()</code> oder <code>pygame.display.update()</code> sichtbar.
+    </p>
+    <ul>
+      <li><strong>Pygame und sas_pygame</strong> werden im Debugger bisher nur auf unterstützten Desktop-Browsern ausgeführt, nicht auf dem iPad.</li>
+      <li><strong>Desktop:</strong> Der Browser muss das Pausieren von Python unterstützen. Falls der Debugger eine fehlende Browserfunktion meldet, verwende einen aktuellen kompatiblen Browser.</li>
+      <li><strong>Calliope und andere Hardwaremodule</strong> sind noch nicht in den Debugger integriert.</li>
+      <li>Eigene Funktionen im Editor kannst du schrittweise untersuchen. Importierte Bibliotheken werden ausgeführt, ihre internen Zeilen werden jedoch nicht im Editor angezeigt.</li>
+    </ul>
+
+    <h2 id="fehler" class="h5 mt-5">Fehler direkt im Editor finden</h2>
+    <p>
+      <strong>Syntaxfehler</strong> werden nach einer kurzen Tipp-Pause rot markiert,
+      zum Beispiel ein fehlender Doppelpunkt hinter <code>if</code>, <code>for</code>
+      oder einem <code>repeat</code>-Block. Unter dem Editor stehen die Zeilennummer
+      und die Fehlermeldung. Dafür musst du das Programm nicht starten.
+    </p>
+    <p>
+      <strong>Laufzeitfehler</strong> werden erst beim Ausführen oder Debuggen erkannt,
+      etwa ein unbekannter Variablenname (<code>NameError</code>) oder eine Division
+      durch null (<code>ZeroDivisionError</code>). Die zugehörige Programmzeile wird
+      dann ebenfalls rot markiert. Im Output findest du bei normaler Ausführung
+      zusätzliche Hinweise und unter <strong>Original-Fehler</strong> die ursprüngliche
+      Fehlermeldung. Beim Debuggen zeigt das Debugfenster die Meldung und die Werte
+      am Fehlerort. Beim Bearbeiten oder einem neuen Start wird die alte
+      Laufzeitfehler-Markierung entfernt.
+    </p>
+    <p>
+      Beispiel: Wenn du <code>ecken = 6</code> definiert hast, muss der Aufruf
+      <code>n_eck(ecken, 150)</code> heißen. <code>n_eck(cken, 150)</code> verwendet
+      dagegen einen anderen, nicht definierten Namen. Ein syntaktisch korrektes
+      Programm kann also trotzdem einen Laufzeitfehler enthalten.
+    </p>
+
+    <h2 id="menue" class="h5 mt-5 mb-3">Menü (☰)</h2>
 
     <div class="row align-items-start g-4 mb-5">
 
@@ -77,22 +194,21 @@
 
         <ul>
           <li><strong>Programme öffnen</strong> und <strong>speichern</strong></li>
-          <li><strong>Beispiele</strong> laden.
-          </br>Es öffnet sich ein Fenster, in dem ein Beispiel ausgewählt werden kann.</li>
+          <li><strong>Beispiele</strong> laden. Es öffnet sich ein Fenster, in dem ein Beispiel ausgewählt werden kann.</li>
           <li><strong>Dateien</strong> hochladen</li>
           <li><strong>Layout</strong> und <strong>Hardware</strong> einstellen</li>
           <li><strong>Hilfe</strong>, <strong>Lizenzen</strong> und <strong>Impressum</strong></li>
         </ul>
 
-        <h6 class="mt-4">Layouts</h6>
+        <h3 class="h6 mt-4">Layouts</h3>
         <p>
           Über <em>Menü → Layout</em> kannst du zwischen
-          <em>Canvas + Output</em>,
+          <em>Output</em>, <em>Canvas</em>, <em>Canvas + Output</em>,
           <em>Output + Dateien</em> und
           <em>Canvas + Output + Dateien</em> wechseln.
         </p>
 
-        <h6 class="mt-3">Hardware</h6>
+        <h3 class="h6 mt-3">Hardware</h3>
         <ul>
           <li>
             Wähle im Menü unter <strong>Hardware</strong>:
@@ -101,11 +217,13 @@
           <li>
             Je nach Auswahl erscheinen zusätzliche Buttons wie
             <strong>🔌 Verbinden</strong> (Serial) und
-            <strong>⚡ Flash</strong> .
+            <strong>⚡ Flash</strong>. Der Ausführen- und der Debugger-Button
+            werden bei ausgewählter Hardware ausgeblendet. Mit
+            <strong>keine Hardware</strong> erscheinen sie wieder.
           </li>
         </ul>
 
-        <h6 class="mt-3">Tipp</h6>
+        <h3 class="h6 mt-3">Tipp</h3>
         <p class="mb-0">
           Bei Problemen mit Grafik- oder Pygame-Programmen zuerst den
           <strong>Notfall-Reset</strong> benutzen.

@@ -284,7 +284,7 @@ window.getImportedModuleFiles = async function getImportedModuleFiles() {
   }
   // --- Worker-Flags + Mini-Client ---
   window.USE_PYODIDE_WORKER = true;
-  window.PY_WORKER_URL = "lib/workers/py-worker.js?v=syntax-2";
+  window.PY_WORKER_URL = "lib/workers/py-worker.js?v=static-python-4";
   let hasUserFiles = false;
 
   // Falls noch nicht vorhanden: sehr kleiner Client für den Worker
@@ -982,7 +982,8 @@ if 'pygame' in sys.modules:
 
 
   function wirePygameInputOnce(canvas) {
-    if (window.__pgHandlers) return; // schon verdrahtet
+    if (window.__pgHandlers?.canvas === canvas) return;
+    unwirePygameInput();
     const ping = () => window.__activityPing?.();
 
     const handlers = {
@@ -3345,6 +3346,7 @@ if 'pygame' in sys.modules:
       wirePygameInputOnce?.(pgCanvas);
       pgCanvas.oncontextmenu = (e) => e.preventDefault();
       window.applyCanvasAndPygameSize?.(W, H);
+      pgCanvas.focus({ preventScroll: true });
 
       if (isMainMode()) {
         try { await window.pyodide.loadPackage("pygame-ce"); } catch (err) { console.error(err); }

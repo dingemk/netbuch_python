@@ -28,6 +28,12 @@ normale Programmausfuehrung bleibt verfuegbar.
 
 ## Voraussetzungen und Umfang
 
+Die Python-Hilfsdateien werden als `lib/python-debugger.py.txt` und
+`lib/python-syntax.py.txt` statisch ausgeliefert. Die Endung `.txt` ist
+absichtlich erforderlich: Manche Webhoster behandeln `.py` als CGI-Skript
+und liefern dann HTTP 500 statt des Quelltexts. Beide Dateien gehoeren
+unveraendert mit auf den Server; dort wird kein Python ausgefuehrt.
+
 Der Debugger unterstuetzt normale Python-Programme, die vorhandenen
 `turtle`-/`jturtle`-Befehle, SaS (`sas`, `sasio`), Pygame und Matplotlib.
 Eigene Funktionen im aktuellen Editorprogramm

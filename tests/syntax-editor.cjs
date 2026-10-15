@@ -8,6 +8,11 @@ async function check(engine, ipad) {
       ...(ipad ? {hasTouch:true,userAgent:"Mozilla/5.0 (iPad; CPU OS 27_0_1 like Mac OS X) AppleWebKit/605.1.15 Version/27.0 Mobile/15E148 Safari/605.1.15"} : {})});
     page.setDefaultTimeout(90000);
     const errors = [];
+    const executableRequests = [];
+    await page.context().route(/\/lib\/python-(?:debugger|syntax)\.py(?:\?.*)?$/, route => {
+      executableRequests.push(route.request().url());
+      return route.fulfill({status:500,contentType:"text/html",body:"CGI scripts are not static files"});
+    });
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(process.env.DEBUG_URL || "http://127.0.0.1:8765", {waitUntil:"domcontentloaded"});
     await page.waitForFunction(() => typeof window.editor?.setValue === "function" && window.NetbuchSyntaxChecker);
@@ -195,6 +200,7 @@ async function check(engine, ipad) {
     await page.locator("#run-icon").click();
     await page.waitForFunction(() => !window.__pythonRunActive && document.getElementById("output").textContent.includes("normal"));
     assert.deepEqual(errors, []);
+    assert.deepEqual(executableRequests, [], "Python helpers must load as static .py.txt assets, never as CGI scripts");
     console.log(ipad ? "iPad syntax checks do not interfere with debugging or execution: OK" : "Desktop syntax checks do not interfere with debugging or execution: OK");
   } finally {await browser.close();}
 }

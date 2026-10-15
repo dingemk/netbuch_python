@@ -204,7 +204,8 @@ class BrowserDebugger(bdb.Bdb):
         super().__init__()
         self.bridge = bridge
         self.source = source
-        self.namespace = {"__name__": "__main__", "__file__": FILENAME}
+        # FunctionType does not insert exec's __builtins__ global, which strftime needs.
+        self.namespace = {"__name__": "__main__", "__file__": FILENAME, "__builtins__": builtins.__dict__}
         self.last_yield = time.monotonic()
         self.names = set()
         self.graphics = Graphics(self)

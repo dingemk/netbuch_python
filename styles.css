@@ -56,7 +56,6 @@
 .debug-breakpoint-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #c7384c; vertical-align: middle; }
 .debug-gutter-space { display: inline-block; width: 14px; }
 .debug-gutter { cursor: pointer; }
-#debug-icon.active { background: #e4f5ee; color: #087065; border-color: #168579; }
 
 body:has(#debug-panel:not([hidden])) #canvas-wrap { min-height: 0; }
 body:has(#debug-panel:not([hidden])) #output { min-height: 60px; }
