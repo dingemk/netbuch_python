@@ -981,6 +981,36 @@ if 'pygame' in sys.modules:
   }
 
 
+  function installPygameKeyboardFocus(canvas, isActive) {
+    if (!canvas) return () => {};
+    const arrows = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+    const forward = event => {
+      if (!arrows.has(event.key) || event.ctrlKey || event.metaKey || event.altKey || !isActive()) return;
+      const fromPage = [document.body, document.documentElement, document, window].includes(event.target);
+      // Safari marks dedicated arrows as numpad keys; SDL then turns them into KP_2/4/6/8.
+      const normalizeLocation = event.code === event.key && event.location !== 0;
+      if (!fromPage && !(event.target === canvas && normalizeLocation)) return;
+      if (!canvas.isConnected || !canvas.getClientRects().length) return;
+      canvas.focus({ preventScroll: true });
+      // SDL expects the canvas as the event target, not only as activeElement.
+      const forwarded = new KeyboardEvent(event.type, {
+        key: event.key, code: event.code, keyCode: event.keyCode, which: event.which,
+        location: normalizeLocation ? 0 : event.location, repeat: event.repeat, shiftKey: event.shiftKey,
+        bubbles: true, cancelable: true, view: window,
+      });
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      canvas.dispatchEvent(forwarded);
+    };
+    window.addEventListener("keydown", forward, true);
+    window.addEventListener("keyup", forward, true);
+    return () => {
+      window.removeEventListener("keydown", forward, true);
+      window.removeEventListener("keyup", forward, true);
+    };
+  }
+  window.installPygameKeyboardFocus = installPygameKeyboardFocus;
+
   function wirePygameInputOnce(canvas) {
     if (window.__pgHandlers?.canvas === canvas) return;
     unwirePygameInput();
@@ -1022,12 +1052,14 @@ if 'pygame' in sys.modules:
         passive: type !== "mousedown" && type !== "contextmenu",
       });
     });
-    window.__pgHandlers = { canvas, handlers };
+    const removeKeyboardFocus = installPygameKeyboardFocus(canvas, () => window.__pythonRunActive);
+    window.__pgHandlers = { canvas, handlers, removeKeyboardFocus };
   }
 
   function unwirePygameInput() {
     const h = window.__pgHandlers;
     if (!h || !h.canvas) return;
+    h.removeKeyboardFocus?.();
     Object.entries(h.handlers).forEach(([type, fn]) => {
       h.canvas.removeEventListener(type, fn);
     });
@@ -3655,6 +3687,10 @@ if 'pygame' in sys.modules:
         "    pygame.event.__orig_get = pygame.event.get",
         "def __evt_get(*a, **k):",
         "    evs = pygame.event.__orig_get(*a, **k)",
+        "    if getattr(window, 'NetbuchInputDiagnostics', None):",
+        "        window.NetbuchInputDiagnostics.pygame(__import__('json').dumps([",
+        "            {'type': e.type, 'key': getattr(e, 'key', None)} for e in evs",
+        "        ]))",
         "    for e in evs:",
         "        if e.type == pygame.MOUSEBUTTONDOWN and pygame_close_rect.collidepoint(e.pos):",
         "            pygame.event.post(pygame.event.Event(pygame.QUIT))",

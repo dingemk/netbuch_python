@@ -136,18 +136,20 @@ def write_score(screen, score):
     screen.blit(text, (20,(ROWS+2)*TILE_SIZE+10))
 
 def handle_events(keys_pressed):
+    pressed_this_frame = set()
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
-            return False, keys_pressed
+            return False, keys_pressed, pressed_this_frame
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
-                return False, keys_pressed
+                return False, keys_pressed, pressed_this_frame
             elif event.key in [pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP]:
                 keys_pressed[event.key] = True
+                pressed_this_frame.add(event.key)
         if event.type == pygame.KEYUP:
             if event.key in [pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP]:
                 keys_pressed[event.key] = False
-    return True, keys_pressed
+    return True, keys_pressed, pressed_this_frame
 
 def main():
     global pac_images, ghost_image, level
@@ -164,7 +166,12 @@ def main():
     anzahl = 1
     running = True
     while running:
-        pac_pos, pacdir  = move_pacman(keys_pressed,pac_pos, level, pacdir)
+        running, keys_pressed, pressed_this_frame = handle_events(keys_pressed)
+        if not running:
+            break
+        # Auch ein kurzes Antippen zwischen zwei Bildern bewegt Pac-Man einmal.
+        frame_keys = {key: held or key in pressed_this_frame for key, held in keys_pressed.items()}
+        pac_pos, pacdir  = move_pacman(frame_keys,pac_pos, level, pacdir)
         new_pos = move_ghost(ghost_pos, level)
         while not ghost_pos_correct(new_pos, level) or new_pos == ghost_pos:
             new_pos = move_ghost(ghost_pos, level)
@@ -177,10 +184,8 @@ def main():
         if pac_pos == ghost_pos:
             running = False       
         pygame.display.flip()
-        if running:
-            running, keys_pressed = handle_events(keys_pressed)
         clock.tick(8)
     pygame.quit()
 
 if __name__ == '__main__':
-    main() 
+    main()

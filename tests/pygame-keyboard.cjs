@@ -40,8 +40,15 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
     page.setDefaultTimeout(90000);
     page.on("pageerror", error => console.error("PAGE:", error.message));
+    page.on("requestfailed", request => console.error("REQUEST:", request.url(), request.failure()?.errorText));
     await page.goto(process.env.DEBUG_URL || "http://127.0.0.1:8765", { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => typeof window.editor?.setValue === "function" && window.NetbuchDebugger);
+    try {
+      await page.waitForFunction(() => typeof window.editor?.setValue === "function" && window.NetbuchDebugger, null, { timeout: 30000 });
+    } catch (error) {
+      console.error("Startup:", await page.evaluate(() => ({ editor: typeof window.editor, debugger: typeof window.NetbuchDebugger,
+        output: document.getElementById("output")?.textContent })));
+      throw error;
+    }
     await page.evaluate(() => window.pyodideReady);
 
     async function start(source, debug) {
@@ -70,6 +77,18 @@ async function main() {
     for (const debug of (safari ? [false, false] : [false, true, false, true])) {
       await start(probe, debug);
       assert.equal(await page.evaluate(() => document.activeElement?.id), "canvas", "The game must receive focus before it finishes, without an extra canvas click");
+      // macOS Safari can report dedicated arrows at the numpad location.
+      for (const [key, keyCode, name] of [["ArrowRight", 39, "right"], ["ArrowDown", 40, "down"],
+        ["ArrowLeft", 37, "left"], ["ArrowUp", 38, "up"]]) {
+        const previous = await page.evaluate(value => (document.getElementById("output").textContent.match(new RegExp("DOWN " + value, "g")) || []).length, name);
+        await page.evaluate(({ key, keyCode }) => {
+          for (const type of ["keydown", "keyup"]) document.getElementById("canvas").dispatchEvent(new KeyboardEvent(type, {
+            key, code: key, keyCode, which: keyCode, location: 3, bubbles: true, cancelable: true,
+          }));
+        }, { key, keyCode });
+        await page.waitForFunction(({ name, previous }) => (document.getElementById("output").textContent.match(new RegExp("DOWN " + name, "g")) || []).length > previous,
+          { name, previous }, { timeout: 5000 });
+      }
       for (const [key, name] of [["ArrowRight", "right"], ["ArrowDown", "down"], ["ArrowLeft", "left"], ["ArrowUp", "up"]]) {
         await page.keyboard.down(key);
         await page.waitForFunction(value => document.getElementById("output").textContent.includes("DOWN " + value), name, { timeout: 5000 });
@@ -77,12 +96,21 @@ async function main() {
         await page.waitForFunction(value => document.getElementById("output").textContent.includes("UP " + value), name, { timeout: 5000 });
       }
       const previous = await page.evaluate(() => (document.getElementById("output").textContent.match(/DOWN right/g) || []).length);
+      await page.evaluate(() => document.activeElement.blur());
+      assert.equal(await page.evaluate(() => document.activeElement.tagName), "BODY");
+      await page.keyboard.press("ArrowRight");
+      await page.waitForFunction(count => (document.getElementById("output").textContent.match(/DOWN right/g) || []).length > count,
+        previous, { timeout: 5000 });
+      assert.equal(await page.evaluate(() => document.activeElement.id), "canvas", "Body-targeted arrow keys must recover game focus");
+      const afterBody = await page.evaluate(() => (document.getElementById("output").textContent.match(/DOWN right/g) || []).length);
       await page.locator("#editor").click({ position: { x: 60, y: 40 } });
+      await page.keyboard.press("ArrowRight");
+      assert.notEqual(await page.evaluate(() => document.activeElement.id), "canvas", "Do not take arrow keys away from the editor");
       await page.locator("#canvas").click({ position: { x: 70, y: 70 } });
       assert.equal(await page.evaluate(() => document.activeElement?.id), "canvas");
       await page.keyboard.press("ArrowRight");
       await page.waitForFunction(count => (document.getElementById("output").textContent.match(/DOWN right/g) || []).length > count,
-        previous, { timeout: 5000 });
+        afterBody, { timeout: 5000 });
       await page.keyboard.press("Escape");
       await finish(debug);
       console.log((debug ? "Debugger" : "Normal run") + " all arrow keydown/keyup events and Escape: OK");
@@ -119,8 +147,11 @@ async function main() {
         };
         await page.waitForFunction(yellowX);
         const before = await page.evaluate(yellowX);
-        await page.keyboard.down("ArrowRight");
+        await page.keyboard.press("ArrowRight");
         await page.waitForFunction(yellowX, before + 15, { timeout: 5000 });
+        const afterTap = await page.evaluate(yellowX);
+        await page.keyboard.down("ArrowRight");
+        await page.waitForFunction(yellowX, afterTap + 15, { timeout: 5000 });
         await page.keyboard.up("ArrowRight");
         await page.screenshot({ path: `/tmp/netbuch-pacman-keyboard-${debug ? "debugger" : "normal"}.png` });
         await page.keyboard.press("Escape");
@@ -131,7 +162,7 @@ async function main() {
           await page.locator("#debug-close").click();
           await page.locator("#debug-panel").waitFor({ state: "hidden" });
         }
-        console.log((debug ? "Debugger" : "Normal run") + " original Pac-Man example moves with arrow keys: OK");
+        console.log((debug ? "Debugger" : "Normal run") + " original Pac-Man example moves with a short tap and held arrow keys: OK");
       }
     }
   } finally { await browser.close(); }
