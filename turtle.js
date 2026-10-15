@@ -962,6 +962,7 @@ Object.assign(window, {
 
   turtleReset: () => initTurtle(true),
   turtleClear: () => clearAllPaths(),
+  turtleFlush: () => __flushInstant(),
 
   showturtle, st,
   hideturtle, ht,
@@ -969,11 +970,7 @@ Object.assign(window, {
 });
 
 // ------- Export to Python (Pyodide) -------
-window.registerTurtleInPython = async (pyodide) => {
-  // make sure canvas is ready
-  if (!ensureInit()) await turtleReady;
-
-  const api = {
+window.getTurtleAPI = () => ({
     forward, fd,
     backward, bk, back,
     right, rt,
@@ -1015,7 +1012,11 @@ window.registerTurtleInPython = async (pyodide) => {
     showturtle, st,
     hideturtle, ht,
     isvisible,
-  };
+});
+
+window.registerTurtleInPython = async (pyodide) => {
+  if (!ensureInit()) await turtleReady;
+  const api = window.getTurtleAPI();
 
   pyodide.registerJsModule("turtle", api);
   pyodide.registerJsModule("jturtle", api);

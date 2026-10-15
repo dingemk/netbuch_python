@@ -49,6 +49,10 @@
               title="Programm starten (Shift + Enter)">
               <i class="bi bi-play-fill"></i>
             </button>
+            <button id="debug-icon" type="button" class="btn btn-outline-secondary"
+              title="Debugger starten" aria-label="Debugger starten">
+              <i class="bi bi-bug"></i>
+            </button>
             <button id="emergency-reset-btn" type="button" class="btn btn-danger" data-bs-toggle="tooltip"
               title="Notfall-Reset">
               <i class="bi bi-exclamation-triangle-fill"></i>
@@ -137,9 +141,47 @@
   <div id="workarea">
     <div id="left">
       <div id="editor"></div>
+      <div id="syntax-status" role="status" aria-live="polite" hidden></div>
     </div>
     <div id="resizer" role="separator" aria-orientation="vertical" aria-label="Größenanpassung"></div>
     <div id="right">
+      <section id="debug-panel" aria-label="Python-Debugger" hidden>
+        <div class="debug-toolbar">
+          <strong>Debugger</strong>
+          <div class="debug-controls" role="group" aria-label="Debug-Steuerung">
+            <button id="debug-start" class="btn btn-sm btn-outline-success" title="Neu starten" aria-label="Neu starten"><i class="bi bi-arrow-clockwise"></i></button>
+            <button id="debug-over" class="btn btn-sm btn-outline-secondary" title="Nächste Zeile (Step Over)" aria-label="Nächste Zeile"><i class="bi bi-arrow-right"></i></button>
+            <button id="debug-into" class="btn btn-sm btn-outline-secondary" title="In Funktion hinein (Step Into)" aria-label="In Funktion hinein"><i class="bi bi-arrow-down-right"></i></button>
+            <button id="debug-out" class="btn btn-sm btn-outline-secondary" title="Aus Funktion heraus (Step Out)" aria-label="Aus Funktion heraus"><i class="bi bi-arrow-up-right"></i></button>
+            <button id="debug-continue" class="btn btn-sm btn-outline-success" title="Fortsetzen bis zum Haltepunkt" aria-label="Fortsetzen"><i class="bi bi-play-fill"></i></button>
+            <button id="debug-stop" class="btn btn-sm btn-outline-danger" title="Stoppen" aria-label="Stoppen"><i class="bi bi-stop-fill"></i></button>
+          </div>
+          <button id="debug-close" class="btn btn-sm btn-outline-secondary ms-auto" title="Debugger schließen" aria-label="Debugger schließen"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div id="debug-status" role="status" aria-live="polite">Bereit</div>
+        <form id="debug-input-form" hidden>
+          <label for="debug-input" id="debug-input-label">Eingabe</label>
+          <div class="debug-input-row">
+            <input id="debug-input" class="form-control form-control-sm" autocomplete="off" />
+            <button type="submit" class="btn btn-sm btn-outline-success" title="Eingabe bestätigen" aria-label="Eingabe bestätigen"><i class="bi bi-check-lg"></i></button>
+          </div>
+        </form>
+        <div class="debug-tabs" role="tablist" aria-label="Programmdaten">
+          <button id="debug-variables-tab" role="tab" aria-selected="true" aria-controls="debug-variables">Variablen</button>
+          <button id="debug-stack-tab" role="tab" aria-selected="false" aria-controls="debug-stack">Aufrufstack</button>
+          <select id="debug-scope" aria-label="Variablenbereich"><option value="local">Aktueller Aufruf</option><option value="global">Global</option></select>
+        </div>
+        <div class="debug-inspector">
+          <div id="debug-variables" role="tabpanel" aria-labelledby="debug-variables-tab">
+            <table class="debug-variable-table">
+              <thead><tr><th>Name</th><th>Typ</th><th>Wert</th></tr></thead>
+              <tbody id="debug-variables-body"></tbody>
+            </table>
+            <p id="debug-empty">Keine Variablen</p>
+          </div>
+          <div id="debug-stack" role="tabpanel" aria-labelledby="debug-stack-tab" hidden></div>
+        </div>
+      </section>
       <div id="canvas-wrap">
         <canvas id="turtleCanvas" class="gfx-layer"></canvas>
         <canvas id="canvas" class="gfx-layer"></canvas>
@@ -1356,7 +1398,9 @@
   </script>
   <!-- Deine App-Logik -->
 
-  <script src="scripts.js" defer></script>
+  <script src="scripts.js?v=diagnostics-3" defer></script>
+  <script src="lib/debugger.js?v=diagnostics-3" defer></script>
+  <script src="lib/syntax-checker.js?v=diagnostics-3" type="module"></script>
 
   <!-- Footer Links -->
   <div style="text-align: center; font-size: small; margin: 10px 0; color: #666;">

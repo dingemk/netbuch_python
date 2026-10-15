@@ -284,7 +284,7 @@ window.getImportedModuleFiles = async function getImportedModuleFiles() {
   }
   // --- Worker-Flags + Mini-Client ---
   window.USE_PYODIDE_WORKER = true;
-  window.PY_WORKER_URL = "lib/workers/py-worker.js";// ← Pfad zu deiner Worker-Datei anpassen
+  window.PY_WORKER_URL = "lib/workers/py-worker.js?v=syntax-2";
   let hasUserFiles = false;
 
   // Falls noch nicht vorhanden: sehr kleiner Client für den Worker
@@ -321,6 +321,7 @@ window.getImportedModuleFiles = async function getImportedModuleFiles() {
       init(packages = [], indexURL) { return this._call('init', { packages, indexURL }); }
       loadPackages(packages = []) { return this._call('loadPackages', { packages }); }
       async run(code) { const r = await this._call('run', { code }); return r.result; }
+      async checkSyntax(code) { const r = await this._call('checkSyntax', { code }); return JSON.parse(r.result); }
       interrupt() { return this._call('interrupt'); }
       reset(indexURL) { return this._call('reset', { indexURL }); }
     }
@@ -1416,6 +1417,7 @@ if 'pygame' in sys.modules:
       // Gemeinsame Nach-Initialisierung für beide Editoren
       window.editor = commonAdapter;
       console.log("[Editor] initialisiert:", commonAdapter && (commonAdapter.__kind || "unknown"));
+      window.dispatchEvent(new CustomEvent("netbuch:editor-ready", { detail: commonAdapter }));
 
       try {
         const pendingUrlCode = window.__pendingUrlExampleCode
@@ -1520,16 +1522,32 @@ if 'pygame' in sys.modules:
 
     async function initCodeMirror() {
       // nur das lokale ESM-Bundle (eine Datei)
-      const { EditorView, basicSetup, python } =
-        await import(new URL("lib/codemirror6/codemirror.js", document.baseURI).href);
+      const { EditorView, basicSetup, python, setDiagnostics } =
+        await import(new URL("lib/codemirror6/codemirror.js?v=syntax-2", document.baseURI).href);
+      const { createDebuggerExtension } =
+        await import(new URL("lib/codemirror6/debugger.js?v=syntax-2", document.baseURI).href);
+      const changeHandlers = [];
+      let breakpointHandler = () => {};
+      const debuggerExtension = createDebuggerExtension(line => breakpointHandler(line));
 
       // Editor-Fläche
       editorEl.innerHTML = "";
       const cmView = new EditorView({
         doc: startCode,
-        extensions: [basicSetup, python(), EditorView.lineWrapping],
+        extensions: [basicSetup, python(), EditorView.lineWrapping, debuggerExtension.extensions,
+          EditorView.updateListener.of(update => {
+            if (update.docChanged) queueMicrotask(() => changeHandlers.forEach(handler => handler()));
+          })],
         parent: editorEl,
       });
+      cmView.dom.addEventListener("pointerdown", event => {
+        const target = event.target.closest(".cm-lineNumbers .cm-gutterElement");
+        const number = Number(target?.textContent);
+        if (!target || !Number.isInteger(number) || number < 1 || number > cmView.state.doc.lines) return;
+        event.preventDefault();
+        event.stopPropagation();
+        breakpointHandler(number);
+      }, true);
 
       // Adapter
       const adapter = {
@@ -1543,7 +1561,23 @@ if 'pygame' in sys.modules:
         },
         focus: () => cmView.focus(),
         layout: () => { },
-        updateOptions: () => { },
+        updateOptions: opts => {
+          if (typeof opts.readOnly === "boolean") debuggerExtension.setReadOnly(cmView, opts.readOnly);
+        },
+        setDebugState: (line, breakpoints) => debuggerExtension.setState(cmView, line, breakpoints),
+        onDebugBreakpoint: handler => { breakpointHandler = handler; },
+        onDidChangeModelContent: handler => { changeHandlers.push(handler); },
+        setSyntaxDiagnostics: diagnostics => {
+          const position = (number, column) => {
+            const line = cmView.state.doc.line(number);
+            return Math.min(line.to, line.from + column - 1);
+          };
+          cmView.dispatch(setDiagnostics(cmView.state, diagnostics.map(diagnostic => ({
+            from: position(diagnostic.line, diagnostic.column),
+            to: position(diagnostic.endLine, diagnostic.endColumn),
+            severity: "error", message: diagnostic.message, source: "Python",
+          }))));
+        },
       };
 
       // Autosave
@@ -1587,6 +1621,7 @@ if 'pygame' in sys.modules:
           fontSize: 14,
           tabSize: 4,
           insertSpaces: true,
+          glyphMargin: true,
         });
         editor.updateOptions({
           dragAndDrop: false,
@@ -1602,13 +1637,40 @@ if 'pygame' in sys.modules:
           else sessionStorage.removeItem(STORAGE_KEY);
         });
 
+        const debugDecorations = editor.createDecorationsCollection();
+        let breakpointHandler = () => {};
+        editor.onMouseDown(event => {
+          if (event.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN ||
+              event.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS) {
+            if (event.target.position) breakpointHandler(event.target.position.lineNumber);
+          }
+        });
         const adapter = {
           __kind: "monaco",
           getValue: () => editor.getValue(),
           setValue: (v) => editor.setValue(v || ""),
           focus: () => editor.focus(),
           layout: () => editor.layout(),
-          updateOptions: (opts) => editor.updateOptions(opts)
+          updateOptions: (opts) => editor.updateOptions(opts),
+          onDidChangeModelContent: handler => editor.onDidChangeModelContent(handler),
+          onDebugBreakpoint: handler => { breakpointHandler = handler; },
+          setSyntaxDiagnostics: diagnostics => monaco.editor.setModelMarkers(editor.getModel(), "netbuch-syntax", diagnostics.map(diagnostic => ({
+            startLineNumber: diagnostic.line, startColumn: diagnostic.column,
+            endLineNumber: diagnostic.endLine, endColumn: diagnostic.endColumn,
+            message: diagnostic.message, severity: monaco.MarkerSeverity.Error, source: "Python",
+          }))),
+          setDebugState: (line, breakpoints) => {
+            const decorations = breakpoints.map(number => ({
+              range: new monaco.Range(number, 1, number, 1),
+              options: { glyphMarginClassName: "debug-breakpoint", glyphMarginHoverMessage: { value: "Haltepunkt" } },
+            }));
+            if (line) decorations.push({
+              range: new monaco.Range(line, 1, line, 1),
+              options: { isWholeLine: true, className: "debug-current-line", linesDecorationsClassName: "debug-current-arrow" },
+            });
+            debugDecorations.set(decorations);
+            if (line) editor.revealLineInCenterIfOutsideViewport(line);
+          },
         };
 
         afterInit(adapter);
@@ -1616,7 +1678,7 @@ if 'pygame' in sys.modules:
     }
 
     // Desktop: Monaco, iPad/iOS: CodeMirror 6 (lokales Bundle)
-    if (isIOS()) {
+    if (isIOS() || new URLSearchParams(location.search).get("editor") === "codemirror6") {
       console.log("[Editor] iOS erkannt → CodeMirror 6 (lokales Bundle)");
       initCodeMirror();
     } else {
@@ -2168,6 +2230,7 @@ if 'pygame' in sys.modules:
     }
 
     document.getElementById("run-icon")?.addEventListener("click", async () => {
+      await window.NetbuchDebugger?.stop();
       const runBtn = document.getElementById("run-icon");
       window.__nextRunShouldFocusCanvas = true;
 
@@ -2453,7 +2516,7 @@ if 'pygame' in sys.modules:
     //         return ''
     // import builtins; builtins.input = custom_input
     */
-    bootPyodide();
+    window.pyodideReady = bootPyodide();
     window.wireSerialToOutput?.();
   }
 
@@ -2547,8 +2610,10 @@ if 'pygame' in sys.modules:
       filesPanel.style.display = showFiles ? "block" : "none";
       filesPanel.classList.toggle("layout-output-files", !!outputFilesClass);
     }
-    if (outputElBox)
+    if (outputElBox) {
       outputElBox.classList.toggle("layout-output-files", !!outputFilesClass);
+      outputElBox.classList.toggle("layout-output-only", showOutput && !showCanvas && !showFiles);
+    }
 
     try {
       window.editor?.layout?.();
@@ -2852,6 +2917,7 @@ if 'pygame' in sys.modules:
   }
 
   function sizeCanvasForSDL(c, w, h) {
+    if (window.__debugGraphicsView) return window.__debugGraphicsView.resize();
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const W = Math.max(1, Math.round(w));
     const H = Math.max(1, Math.round(h));
@@ -2872,6 +2938,7 @@ if 'pygame' in sys.modules:
     }
   }
   function syncCanvasToWrap() {
+    if (window.__debugGraphicsView) return window.__debugGraphicsView.resize();
     const wrap = document.getElementById("canvas-wrap");
     if (!wrap) return;
 
@@ -2955,6 +3022,8 @@ if 'pygame' in sys.modules:
 
   // ===== Neu: einheitlicher Run-Einstieg mit alter Logik (pygame, mpl, repeat, Mapping, Timeout) =====
   async function runUserCode(rawFromEditor) {
+    window.dispatchEvent(new Event("netbuch:program-start"));
+    window.__debugGraphicsView?.dispose();
     let totalPrefixOffset = 0;          // <-- DAS ist die doppelte Deklaration
     window.__lastPrefixOffset = 0;      // <-- Fallback für reportPythonError
 
@@ -3635,6 +3704,7 @@ if 'pygame' in sys.modules:
 
       // Tracks MAXWIDTH/MAXHEIGHT on Python side after wrapper resize
       window.applyCanvasAndPygameSize = async function (W, H) {
+        if (window.__debugGraphicsView) return window.__debugGraphicsView.resize();
         const wrap = document.getElementById("canvas-wrap");
         const cw = Math.max(1, Math.floor(wrap?.clientWidth || W || 0));
         const frame = document.getElementById("pygame-frame");
@@ -4166,10 +4236,11 @@ if 'pygame' in sys.modules:
   // 
 
   // ========== repeat-Erweiterung & Fehlerformatierer ==========
-  function extendPythonCode(code) {
+  function extendPythonCode(code, { requireRepeatColon = false } = {}) {
     const lines = code.split(/\r?\n/);
     const out = [];
-    for (let line of lines) {
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
       const original = line;
       const trimmed = line.trimStart();
       const indent = line.slice(0, line.length - trimmed.length);
@@ -4184,6 +4255,27 @@ if 'pygame' in sys.modules:
         const comment = m[2] ? " " + m[2].trim() : "";
         out.push(`${indent}for _ in range(${expr}):${comment}`);
         continue;
+      }
+
+      if (requireRepeatColon && /^repeat\s+/.test(trimmed)) {
+        let nextLine = "";
+        for (let next = index + 1; next < lines.length; next++) {
+          if (lines[next].trim() && !lines[next].trimStart().startsWith("#")) {
+            nextLine = lines[next];
+            break;
+          }
+        }
+        const indentWidth = text => (text.match(/^[\t ]*/)?.[0] || "").replace(/\t/g, "    ").length;
+        const block = nextLine && indentWidth(nextLine) > indentWidth(line);
+        const bareRepeat = /^repeat\s+[^\s#]+\s*(?:#.*)?$/.test(trimmed);
+        if (block || bareRepeat) {
+          m = trimmed.match(/^repeat\s+(.+?)\s*(#.*)?$/);
+          const comment = m[2] ? " " + m[2].trim() : "";
+          // Leave out the colon so Python reports it instead of silently
+          // accepting the execution transform's legacy colon completion.
+          out.push(`${indent}for _ in range(${m[1].trim()})${comment}`);
+          continue;
+        }
       }
 
       m = trimmed.match(/^repeat\s+(.+?)\s+(?!#)(.+)$/);
@@ -5501,6 +5593,73 @@ if 'pygame' in sys.modules:
   // --- global sichtbar machen ---
   window.bootPyodide = bootPyodide;
   window.runUserCode = runUserCode;
+  window.preparePythonDebugger = async function (code) {
+    await window.pyodideReady;
+    const host = window.__mainPy || window.pyodide;
+    if (!host) throw new Error("Python ist noch nicht bereit.");
+    const { getIPadDebugWorker, getPygameDebuggerRuntime, installDebuggerFiles, checkDebuggerSuspension, collectDebuggerFiles, commitDebuggerFiles } =
+      await import(new URL("lib/debugger-runtime.js", document.baseURI).href);
+    const source = extendPythonCode(code);
+    if (source.split("\n").length !== code.split("\n").length) {
+      throw new Error("Im Debugger bitte die Blockform repeat ...: oder eine normale for-Schleife verwenden.");
+    }
+    const analysis = host.toPy({ source });
+    let imported;
+    let imports;
+    try {
+      imported = host.runPython(`
+import ast
+try:
+    tree = ast.parse(source)
+except SyntaxError:
+    tree = ast.Module(body=[], type_ignores=[])
+roots = set()
+for node in ast.walk(tree):
+    if isinstance(node, ast.Import):
+        roots.update(alias.name.split('.')[0] for alias in node.names)
+    elif isinstance(node, ast.ImportFrom):
+        roots.add((node.module or '').split('.')[0])
+sorted(roots)
+`, { globals: analysis });
+      imports = new Set(imported.toJs());
+    } finally {
+      imported?.destroy();
+      analysis.destroy();
+    }
+    const wantsPygame = imports.has("pygame") || imports.has("sas_pygame");
+    const wantsMpl = imports.has("matplotlib");
+    const wantsSas = imports.has("sas") || imports.has("sasio");
+    if (__isIOSiPadOS() && wantsPygame) {
+      throw new Error("Pygame benoetigt derzeit den Desktop-Debugger. Auf dem iPad funktionieren Turtle, SaS und Matplotlib.");
+    }
+    if (wantsSas) await ensureNewSasInFS(host, null, "import sas");
+    if (imports.has("sas_pygame")) await ensureSasPygameFileAvailable(host, null, "import sas_pygame");
+    if (wantsPygame && !document.getElementById("pygame-frame")) window.ensureStackedCanvases();
+    if (needsCanvasOrDOM(code) || wantsSas || wantsMpl || wantsPygame) {
+      ensureCanvasVisibleForCode(code);
+      showLayer(wantsPygame ? "pygame" : wantsMpl ? "mpl" : wantsSas ? "sas" : "turtle");
+      if (!wantsPygame && !wantsMpl && !wantsSas) window.turtleReset?.();
+    }
+    if (__isIOSiPadOS()) {
+      const client = await getIPadDebugWorker();
+      const files = collectDebuggerFiles(host);
+      return { client, source, files, graphics: wantsSas || wantsMpl, commit: after => commitDebuggerFiles(host, files, after) };
+    }
+    const py = wantsPygame ? await getPygameDebuggerRuntime() : host;
+    const files = wantsPygame ? collectDebuggerFiles(host) : null;
+    if (files) installDebuggerFiles(py, files);
+    await checkDebuggerSuspension(py);
+    if (wantsPygame) {
+      await py.loadPackage("pygame-ce");
+      const canvas = document.getElementById("canvas");
+      py.canvas.setCanvas2D(canvas);
+      py._module.canvas = canvas;
+    }
+    await py.loadPackagesFromImports(code, { messageCallback: () => {} });
+    await py.runPythonAsync("import os\nos.chdir('/home/pyodide')");
+    return { py, source, graphics: wantsPygame || wantsSas || wantsMpl,
+      commit: files ? () => commitDebuggerFiles(host, files, collectDebuggerFiles(py)) : null };
+  };
 
 
   // (damit Konsole/Buttons es finden)
@@ -5599,6 +5758,13 @@ if 'pygame' in sys.modules:
     const out = document.getElementById("output"); if (!out) return;
     const code = typeof userCode === "string" ? userCode : (window.__lastUserCodeRaw || window.editor?.getValue?.() || "");
     const pref = Number.isInteger(prefixLines) ? prefixLines : (window.__lastPrefixOffset || 0);
+    const info = _parseTrace(raw);
+    // Only user-code frames can be mapped back to the editor, not library/startup code.
+    if (["<exec>", "<stdin>"].includes(info.file) && info.type !== "KeyboardInterrupt") {
+      window.dispatchEvent(new CustomEvent("netbuch:runtime-error", { detail: {
+        userCode: code, line: info.line - pref, message: info.type + ": " + info.msg,
+      } }));
+    }
     try {
       const html = window.formatFriendlyPythonError(String(raw || ""), { userCode: code, prefixLines: pref });
       out.innerHTML = html; out.scrollTop = 0;
