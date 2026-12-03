@@ -1023,8 +1023,8 @@ if 'pygame' in sys.modules:
         // "Schließen"-Hotzone (wie pygame_close_rect = (5,5,30,30))
         try {
           const r = canvas.getBoundingClientRect();
-          const x = e.clientX - r.left;
-          const y = e.clientY - r.top;
+          const x = (e.clientX - r.left) * canvas.offsetWidth / r.width;
+          const y = (e.clientY - r.top) * canvas.offsetHeight / r.height;
           if (e.button !== 2 && x >= 5 && y >= 5 && x <= 35 && y <= 35) {
             // Direkt QUIT an pygame posten (robust gegen DPR/Scaling)
             try {
@@ -1898,7 +1898,6 @@ if 'pygame' in sys.modules:
     if (!wrap) return;
 
     // Container vorbereiten
-    if (!wrap.style.position) wrap.style.position = "relative";
     wrap.style.background = "#fff";
 
     // --- Basis-Canvas-Layer sicherstellen ---
@@ -2203,6 +2202,7 @@ if 'pygame' in sys.modules:
     window.__pythonRunPromise = window.__pythonRunPromise || null;
 
     window.__nextRunShouldFocusCanvas = false;
+    let graphicsStop = null;
 
     function focusRuntimeSurfaceAfterRun() {
       const canvasIds = ["sasCanvas", "canvas", "turtleCanvas", "mplCanvas"];
@@ -2233,6 +2233,7 @@ if 'pygame' in sys.modules:
       if (!window.__pythonRunActive && !window.__pythonRunPromise) return;
 
       try { window.__abortFlag = true; } catch { }
+      if (window.SaSBridge?.isOpen()) window.SaSBridge.closeView();
 
       try {
         if (window.pyBackend?.interrupt) {
@@ -2263,6 +2264,7 @@ if 'pygame' in sys.modules:
     }
 
     document.getElementById("run-icon")?.addEventListener("click", async () => {
+      if (graphicsStop) await graphicsStop;
       await window.NetbuchDebugger?.stop();
       const runBtn = document.getElementById("run-icon");
       window.__nextRunShouldFocusCanvas = true;
@@ -2272,7 +2274,7 @@ if 'pygame' in sys.modules:
       }
 
       window.__pythonRunActive = true;
-      window.__pythonRunPromise = (async () => {
+      const runPromise = window.__pythonRunPromise = (async () => {
         // Tooltip des Start-Buttons sofort schließen
         try {
           if (window.bootstrap && runBtn) bootstrap.Tooltip.getOrCreateInstance(runBtn).hide();
@@ -2311,11 +2313,13 @@ if 'pygame' in sys.modules:
       })();
 
       try {
-        await window.__pythonRunPromise;
+        await runPromise;
       } finally {
-        window.__pythonRunActive = false;
-        window.__pythonRunPromise = null;
-        window.__nextRunShouldFocusCanvas = false;
+        if (window.__pythonRunPromise === runPromise) {
+          window.__pythonRunActive = false;
+          window.__pythonRunPromise = null;
+          window.__nextRunShouldFocusCanvas = false;
+        }
       }
     });
 
@@ -2384,7 +2388,7 @@ if 'pygame' in sys.modules:
     window.addEventListener(
       "resize",
       () => {
-        if (window.__canvasResizeLocked) return;
+        if (window.__canvasResizeLocked || document.getElementById("graphics-dialog").open) return;
         syncCanvasToWrap();
         const wrap = document.getElementById("canvas-wrap");
         if (!wrap) return;
@@ -2413,79 +2417,143 @@ if 'pygame' in sys.modules:
     const examplesModalElement = document.getElementById("examplesModal");
 
 
-    function setupSavePng() {
-      const saveBtn = document.getElementById("save-png-btn");
-      if (!saveBtn) return;
+    const graphicsDialog = document.getElementById("graphics-dialog");
+    const graphicsStage = document.getElementById("graphics-stage");
+    const graphicsWrap = document.getElementById("canvas-wrap");
+    const graphicsExpand = document.getElementById("graphics-expand");
+    const graphicsRestore = document.getElementById("graphics-restore");
+    const graphicsRun = document.getElementById("graphics-run");
+    const graphicsStopButton = document.getElementById("graphics-stop");
+    const graphicsExportStatus = document.getElementById("graphics-export-status");
+    const canvasExportStatus = document.getElementById("canvas-export-status");
 
-      saveBtn.disabled = false;
+    function createGraphicsPng() {
+      const visibleLayers = graphicsWrap.querySelectorAll("canvas.gfx-layer.show");
+      const layerOrder = ["turtleCanvas", "canvas", "mplCanvas", "sasCanvas"];
+      const layers = Array.from(visibleLayers.length ? visibleLayers : graphicsWrap.querySelectorAll("canvas.gfx-layer"))
+        .filter(canvas => canvas.width > 0 && canvas.height > 0)
+        .sort((a, b) => layerOrder.indexOf(a.id) - layerOrder.indexOf(b.id));
 
-      saveBtn.addEventListener("click", async () => {
-        try {
-          const wrap = document.getElementById("canvas-wrap");
-          if (!wrap) throw new Error("Canvas-Container nicht gefunden");
+      if (!layers.length) throw new Error("Keine Grafik verfügbar.");
 
-          // 1) erst sichtbare Canvas-Layer, sonst alle
-          let layers = Array.from(
-            wrap.querySelectorAll("canvas.gfx-layer.show")
-          );
-          if (!layers.length)
-            layers = Array.from(wrap.querySelectorAll("canvas.gfx-layer"));
-
-          // 2) nur gültige, in stabiler Reihenfolge
-          const prefOrder = ["turtleCanvas", "canvas", "mplCanvas", "sasCanvas"];
-          layers = layers
-            .filter((c) => c && c.width > 0 && c.height > 0)
-            .sort((a, b) => prefOrder.indexOf(a.id) - prefOrder.indexOf(b.id));
-
-          if (!layers.length) throw new Error("Kein aktiver Canvas gefunden");
-
-          // 3) größte Backing-Size
-          const W = Math.max(...layers.map((c) => c.width));
-          const H = Math.max(...layers.map((c) => c.height));
-
-          const temp = document.createElement("canvas");
-          temp.width = W;
-          temp.height = H;
-          const tctx = temp.getContext("2d");
-
-          // 4) Layer rendern
-          for (const c of layers) tctx.drawImage(c, 0, 0, W, H);
-
-          // 5) PNG erzeugen
-          const blob = await new Promise((res) =>
-            temp.toBlob(res, "image/png")
-          );
-          if (!blob) throw new Error("Fehler beim Erzeugen des PNG");
-
-          // 6) in Zwischenablage (Fallback: Download)
-          try {
-            await navigator.clipboard.write([
-              new ClipboardItem({ "image/png": blob }),
-            ]);
-            console.log("✅ Bild in Zwischenablage kopiert");
-          } catch (clipErr) {
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = "canvas.png";
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-            console.warn(
-              "Zwischenablage blockiert – PNG heruntergeladen.",
-              clipErr
-            );
-            alert(
-              "Zwischenablage blockiert – das PNG wurde stattdessen heruntergeladen."
-            );
-          }
-        } catch (e) {
-          console.error("❌ Kopieren fehlgeschlagen:", e);
-          alert("Bild konnte nicht kopiert werden: " + (e?.message || e));
-        }
-      });
+      const image = document.createElement("canvas");
+      image.width = Math.max(...layers.map(canvas => canvas.width));
+      image.height = Math.max(...layers.map(canvas => canvas.height));
+      const context = image.getContext("2d");
+      for (const canvas of layers) context.drawImage(canvas, 0, 0, image.width, image.height);
+      return new Promise(resolve => image.toBlob(resolve, "image/png"));
     }
-    setupSavePng();
+
+    async function copyGraphics(event, status) {
+      // Monaco starts a competing clipboard write when a click bubbles in Safari.
+      event.stopPropagation();
+      status.textContent = "";
+      const reportFailure = (reason) => {
+        const message = reason + " Du kannst die Grafik als PNG herunterladen.";
+        if (status === canvasExportStatus) alert(message);
+        else status.textContent = message;
+      };
+
+      if (!navigator.clipboard?.write || typeof ClipboardItem !== "function") {
+        reportFailure("Dieser Browser stellt hier keine Bild-Zwischenablage bereit.");
+        return;
+      }
+
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": createGraphicsPng() })]);
+        status.textContent = "Grafik kopiert.";
+      } catch (error) {
+        if (document.featurePolicy?.allowsFeature("clipboard-write") === false) {
+          reportFailure("Die eingebettete Seite darf nicht auf die Zwischenablage schreiben. Öffne den Editor direkt in einem eigenen Tab.");
+        } else if (error?.name === "NotAllowedError") {
+          reportFailure("Der Browser hat den Zugriff auf die Zwischenablage verweigert. Prüfe die Berechtigungen für diese Website.");
+        } else {
+          reportFailure("Die Grafik konnte nicht in die Zwischenablage kopiert werden.");
+        }
+        console.warn("Grafik konnte nicht kopiert werden:", error);
+      }
+    }
+
+    async function downloadGraphics(status) {
+      status.textContent = "";
+      try {
+        const png = await createGraphicsPng();
+        if (!png) throw new Error("PNG konnte nicht erzeugt werden.");
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(png);
+        link.href = url;
+        link.download = "canvas.png";
+        (graphicsDialog.open ? graphicsDialog : document.body).appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        status.textContent = "PNG-Download gestartet.";
+      } catch {
+        const message = "PNG konnte nicht heruntergeladen werden.";
+        if (status === canvasExportStatus) alert(message);
+        else status.textContent = message;
+      }
+    }
+
+    const canvasCopy = document.getElementById("copy-png-btn");
+    const canvasDownload = document.getElementById("download-png-btn");
+    canvasCopy.disabled = canvasDownload.disabled = false;
+    canvasCopy.addEventListener("click", (event) => copyGraphics(event, canvasExportStatus));
+    canvasDownload.addEventListener("click", () => downloadGraphics(canvasExportStatus));
+    document.getElementById("graphics-copy").addEventListener("click", (event) => copyGraphics(event, graphicsExportStatus));
+    document.getElementById("graphics-download").addEventListener("click", () => downloadGraphics(graphicsExportStatus));
+
+    const fitGraphics = () => {
+      if (!graphicsDialog.open) return;
+      const scale = Math.min(graphicsStage.clientWidth / graphicsWrap.offsetWidth,
+        graphicsStage.clientHeight / graphicsWrap.offsetHeight);
+      graphicsWrap.style.setProperty("--graphics-scale", scale);
+    };
+    const graphicsObserver = new ResizeObserver(fitGraphics);
+
+    graphicsExpand.addEventListener("click", () => {
+      const { width, height } = graphicsWrap.getBoundingClientRect();
+      if (!width || !height || graphicsDialog.open) return;
+      graphicsWrap.style.setProperty("--graphics-width", `${width}px`);
+      graphicsWrap.style.setProperty("--graphics-height", `${height}px`);
+      graphicsExportStatus.textContent = "";
+      graphicsStage.appendChild(graphicsWrap);
+      graphicsDialog.showModal();
+      fitGraphics();
+      graphicsObserver.observe(graphicsStage);
+    });
+
+    const restoreGraphics = () => {
+      graphicsObserver.disconnect();
+      document.getElementById("resizer-h").before(graphicsWrap);
+      for (const property of ["--graphics-width", "--graphics-height", "--graphics-scale"]) {
+        graphicsWrap.style.removeProperty(property);
+      }
+      graphicsDialog.close();
+      graphicsExpand.focus({ preventScroll: true });
+    };
+    graphicsRestore.addEventListener("click", restoreGraphics);
+    graphicsDialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      restoreGraphics();
+    });
+    graphicsRun.addEventListener("click", () => document.getElementById("run-icon").click());
+    graphicsStopButton.addEventListener("click", async () => {
+      if (graphicsStop) return;
+      graphicsStopButton.disabled = graphicsRun.disabled = true;
+      window.__nextRunShouldFocusCanvas = false;
+      graphicsStop = (async () => {
+        await window.NetbuchDebugger?.stop();
+        await stopCurrentPythonProgramBeforeRun();
+      })();
+      try {
+        await graphicsStop;
+      } finally {
+        graphicsStop = null;
+        graphicsStopButton.disabled = graphicsRun.disabled = false;
+      }
+    });
+
     // Pyodide zuletzt starten
     window.__stderrBuffer = [];
 
@@ -2943,9 +3011,8 @@ if 'pygame' in sys.modules:
   // --- Canvas Sizing Helfer ---
   function measureWrapSize() {
     const wrap = document.getElementById("canvas-wrap");
-    const r = wrap?.getBoundingClientRect();
-    let w = Math.max(1, Math.floor(r?.width || 0));
-    let h = Math.max(1, Math.floor(r?.height || 0));
+    const w = Math.max(1, wrap?.offsetWidth || 0);
+    const h = Math.max(1, wrap?.offsetHeight || 0);
     return { w, h };
   }
 
@@ -3347,7 +3414,6 @@ if 'pygame' in sys.modules:
       showLayer?.("pygame");
       // Canvas vorbereiten (wie vorher)
       const L = getLayers?.() || {};
-      const wrap = document.getElementById("canvas-wrap");
       let pgCanvas =
         document.getElementById("canvas") || L.pygame || L.single || document.getElementById("pygamecanvas");
       if (pgCanvas && pgCanvas.id !== "canvas") {
@@ -3366,9 +3432,7 @@ if 'pygame' in sys.modules:
         frame.style.display = "flex";
         frame.style.pointerEvents = "auto";
       }
-      const r = wrap.getBoundingClientRect();
-      const W = Math.max(1, Math.round(r.width));
-      const H = Math.max(1, Math.round(r.height));
+      const { w: W, h: H } = measureWrapSize();
       const dpr = Math.max(1, window.devicePixelRatio || 1);
       pgCanvas.style.width = W + "px";
       pgCanvas.style.height = H + "px";
@@ -3616,7 +3680,7 @@ if 'pygame' in sys.modules:
         "    if wrap and getattr(wrap, 'clientWidth', None):",
         "        MAXWIDTH = int(wrap.clientWidth)",
         "        tb = document.getElementById('pygame-titlebar')",
-        "        th = int(tb.getBoundingClientRect().height) if tb else 0",
+        "        th = int(tb.offsetHeight) if tb else 0",
         "        MAXHEIGHT = int(wrap.clientHeight) - th",
         "        if MAXHEIGHT < 1: MAXHEIGHT = 1",
         "",
@@ -3748,7 +3812,7 @@ if 'pygame' in sys.modules:
         const frame = document.getElementById("pygame-frame");
         const titlebar = document.getElementById("pygame-titlebar");
         const titleH = (frame && frame.style.display !== "none")
-          ? Math.max(0, Math.round(titlebar?.getBoundingClientRect?.().height || 0))
+          ? titlebar?.offsetHeight || 0
           : 0;
 
         const ch = Math.max(1, Math.floor((wrap?.clientHeight || H || 0) - titleH));
@@ -5421,7 +5485,7 @@ if 'pygame' in sys.modules:
       const titlebar = document.getElementById("pygame-titlebar");
       const titleH =
         (frame && frame.style.display !== "none")
-          ? Math.max(0, Math.round(titlebar?.getBoundingClientRect?.().height || 0))
+          ? titlebar?.offsetHeight || 0
           : 0;
 
       const h2 = Math.max(1, Math.floor((h || 0) - titleH));
@@ -5619,9 +5683,7 @@ if 'pygame' in sys.modules:
       // debounce via rAF: nur 1x pro Frame reagieren
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
-        const r = wrap.getBoundingClientRect();
-        const W = Math.max(1, Math.round(r.width));
-        const H = Math.max(1, Math.round(r.height));
+        const { w: W, h: H } = measureWrapSize();
         applyCanvasAndPygameSize(W, H);
       });
     });

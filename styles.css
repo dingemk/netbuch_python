@@ -225,9 +225,83 @@ input, textarea, [contenteditable="true"] {
   max-height: none;
   border-bottom: 2px solid #e5e7eb;
   width: 100%;
-  max-width: 900px;
   background: #fff;
   overflow: hidden;
+}
+
+#graphics-expand, #graphics-restore {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+#graphics-expand {
+  z-index: 901;
+  background: #fff;
+  color: #495057;
+}
+
+#graphics-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: #fff;
+  overflow: hidden;
+}
+
+#graphics-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.graphics-toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 6px 48px 6px 10px;
+  background: #f8f9fa;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.graphics-toolbar .btn, #graphics-expand {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+#graphics-export-status {
+  font-size: .875rem;
+}
+
+#graphics-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Scale the live view while keeping the canvas backing stores and logical sizes. */
+#graphics-stage > #canvas-wrap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  box-sizing: border-box;
+  width: var(--graphics-width);
+  height: var(--graphics-height);
+  min-height: 0;
+  transform: translate(-50%, -50%) scale(var(--graphics-scale, 1));
+}
+
+#graphics-stage #graphics-expand {
+  display: none;
 }
 
 #canvas {
@@ -690,6 +764,11 @@ input, textarea, [contenteditable="true"] {
   padding: 10px 16px;
   box-sizing: border-box;
   line-height: 1.2;
+}
+
+/* Leave room for the expand button when the Pygame frame fills the pane. */
+#right #pygame-titlebar {
+  padding-right: 44px;
 }
 
 /* Caption-Text */

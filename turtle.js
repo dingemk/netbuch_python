@@ -102,15 +102,13 @@ function setupCanvasResolution() {
   dpr = window.devicePixelRatio || 1;
 
   // Canvas kann display:none sein -> dann 0
-  const r = canvas.getBoundingClientRect();
-  let w = r.width;
-  let h = r.height;
+  let w = canvas.clientWidth;
+  let h = canvas.clientHeight;
 
   if (!w || !h) {
     const wrap = document.getElementById("canvas-wrap");
-    const rw = wrap?.getBoundingClientRect?.();
-    w = rw?.width || 800;
-    h = rw?.height || 400;
+    w = wrap?.clientWidth || 800;
+    h = wrap?.clientHeight || 400;
   }
 
   cssW = Math.max(1, Math.floor(w));
