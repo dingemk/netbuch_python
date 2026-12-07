@@ -222,12 +222,14 @@ window.getImportedModuleFiles = async function getImportedModuleFiles() {
   const inp = document.getElementById('file-input');
   if (!inp) return;
   inp.addEventListener('change', async (ev) => {
+    const revision = window.__workspaceRevision || 0;
     const files = Array.from(ev.target.files || []);
     for (const f of files) {
       const name = String(f.name || "").trim();
       if (!/\.py$/i.test(name)) continue;
       const mod = name.replace(/\.py$/i, "");
       const txt = (await f.text()).replace(/^\uFEFF/, "");
+      if (revision !== (window.__workspaceRevision || 0)) return;
       window.__uploadedPyForHex[mod] = txt;
       window.__uploadedPyForHex[mod.toLowerCase()] = txt;
       try {
@@ -284,7 +286,7 @@ window.getImportedModuleFiles = async function getImportedModuleFiles() {
   }
   // --- Worker-Flags + Mini-Client ---
   window.USE_PYODIDE_WORKER = true;
-  window.PY_WORKER_URL = "lib/workers/py-worker.js?v=static-python-4";
+  window.PY_WORKER_URL = "lib/workers/py-worker.js?v=numpy-autoload-13";
   let hasUserFiles = false;
 
   // Falls noch nicht vorhanden: sehr kleiner Client für den Worker
@@ -363,6 +365,14 @@ await micropip.install("shapely")
   window.isMainMode = () => window.pyBackend?.kind === "main";
   // Zentrale Pyodide-URL (nur 1x definieren)
   window.PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.29.0/full/";
+
+  async function loadImportedPackages(py, source, options = {}) {
+    await py.loadPackagesFromImports(source, options);
+    // Both distributions declare the numpy import in Pyodide 0.29's package index.
+    if (py.loadedPackages["numpy-tests"] && !py.loadedPackages.numpy) {
+      await py.loadPackage("numpy", options);
+    }
+  }
 
 
   // In Main: echtes FS; im Worker: null (nicht verfügbar)
@@ -757,7 +767,7 @@ builtins.input = __netbuch_input
   (function () {
     let pendingPayload = null;
 
-    function applyIncomingPayload(payload) {
+    async function applyIncomingPayload(payload) {
       console.log("[Receiver] applyIncomingPayload aufgerufen:", payload);
       if (!payload || !payload.code) return;
       const code = String(payload.code || "");
@@ -775,7 +785,7 @@ builtins.input = __netbuch_input
         const hw =
           payload.device || localStorage.getItem("ui.device") || "none";
         if (typeof window.__setDeviceAndFire === "function") {
-          window.__setDeviceAndFire(hw); // setzt Select + löst alle nötigen Events aus
+          await window.setDevice(hw);
         }
       } catch (e) {
         console.warn(
@@ -885,6 +895,7 @@ builtins.input = __netbuch_input
       sel.dispatchEvent(new Event('input', { bubbles: true }));
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     }
+    return window.__deviceChangeReady;
   };
 
   // --- Emscripten/SDL Heal (klein & defensiv) ---
@@ -1410,7 +1421,7 @@ if 'pygame' in sys.modules:
     } catch { }
 
     // 9) Sicherstellen, dass die alte Canvas-Node ersetzt wird (SDL-Grab lösen)
-    try { window.rebuildPygameCanvasHard?.(); } catch { }
+    try { return window.rebuildPygameCanvasHard?.(); } catch { }
   }
 
   window.softResetAfterRun = softResetAfterRun;
@@ -2263,7 +2274,53 @@ if 'pygame' in sys.modules:
       try { window.__abortFlag = false; } catch { }
     }
 
+    window.clearDeviceWorkspace = async function () {
+      if (!window.setEditorCode("")) {
+        window.addEventListener("netbuch:editor-ready", event => event.detail.setValue(""), { once: true });
+      }
+      window.__pendingUrlExampleCode = "";
+      window.__lastUserCodeRaw = "";
+      window.__lastExampleCtx = { baseUrl: null, modules: {} };
+      window.__uploadedPyForHex = Object.create(null);
+      window.uploadedFiles?.clear();
+      for (const storage of [localStorage, sessionStorage]) {
+        const keys = Object.keys(storage).filter(key => key.startsWith("file_") || [
+          "pythonide-editor-content", "netbuch.pendingUrlExampleCode", "lastExampleResources",
+          "deleted_files", "calliope.uploadedPyForHex", "user.files.snapshot",
+        ].includes(key));
+        for (const key of keys) storage.removeItem(key);
+      }
+      document.getElementById("file-input").value = "";
+      document.getElementById("output").replaceChildren();
+      document.getElementById("files-tbody").innerHTML = '<tr><td colspan="4"><em>(leer)</em></td></tr>';
+
+      await window.NetbuchDebugger?.reset();
+      await stopCurrentPythonProgramBeforeRun();
+      // Boot may still be restoring files. Delete only after that work and the run have ended.
+      try { await window.pyodideReady; } catch { /* Hardware editing also works without Python. */ }
+      const filesystems = new Set([window.getFS?.(), window.pyodide?.FS, window.__mainPy?.FS].filter(Boolean));
+      for (const FS of filesystems) {
+        const removeContents = dir => {
+          for (const name of FS.readdir(dir)) {
+            if (name === "." || name === "..") continue;
+            const path = dir + "/" + name;
+            if (FS.isDir(FS.lstat(path).mode)) {
+              removeContents(path);
+              FS.rmdir(path);
+            } else FS.unlink(path);
+          }
+        };
+        removeContents("/home/pyodide");
+      }
+      window.__debugGraphicsView?.dispose();
+      clearAllCanvases();
+      await window.softResetAfterRun?.();
+      document.getElementById("output").replaceChildren();
+      window.refreshFileList?.();
+    };
+
     document.getElementById("run-icon")?.addEventListener("click", async () => {
+      await window.__deviceChangeReady;
       if (graphicsStop) await graphicsStop;
       await window.NetbuchDebugger?.stop();
       const runBtn = document.getElementById("run-icon");
@@ -2519,6 +2576,7 @@ if 'pygame' in sys.modules:
       graphicsExportStatus.textContent = "";
       graphicsStage.appendChild(graphicsWrap);
       graphicsDialog.showModal();
+      window.turtleSetFitToDrawing?.(true);
       fitGraphics();
       graphicsObserver.observe(graphicsStage);
     });
@@ -2530,6 +2588,7 @@ if 'pygame' in sys.modules:
         graphicsWrap.style.removeProperty(property);
       }
       graphicsDialog.close();
+      window.turtleSetFitToDrawing?.(false);
       graphicsExpand.focus({ preventScroll: true });
     };
     graphicsRestore.addEventListener("click", restoreGraphics);
@@ -2728,6 +2787,7 @@ if 'pygame' in sys.modules:
     const input = document.getElementById("file-input");
     if (!input) return console.error("[upload] #file-input fehlt");
     input.addEventListener("change", async (e) => {
+      const revision = window.__workspaceRevision || 0;
       try {
         const FS = window.getFS();
         if (!FS) { alert("Pyodide-Filesystem nicht verfügbar."); return; }
@@ -2736,6 +2796,7 @@ if 'pygame' in sys.modules:
         const files = e.target.files || [];
         for (const f of files) {
           const data = new Uint8Array(await f.arrayBuffer());
+          if (revision !== (window.__workspaceRevision || 0)) return;
           FS.writeFile("/home/pyodide/" + f.name, data);
           try { localStorage.setItem("file_" + f.name, JSON.stringify(Array.from(data))); }
           catch (e) { console.warn("Speichern in localStorage fehlgeschlagen:", e); }
@@ -2992,6 +3053,23 @@ if 'pygame' in sys.modules:
       }
       __prev = val;
     }, { capture: true });
+  })();
+
+  (function clearOnDeviceChange() {
+    const select = document.getElementById("device-select");
+    if (!select) return;
+    let previous = select.value;
+    window.__deviceChangeReady = Promise.resolve();
+    select.addEventListener("change", () => {
+      if (select.value === previous) return;
+      previous = select.value;
+      window.__workspaceRevision = (window.__workspaceRevision || 0) + 1;
+      const url = new URL(location.href);
+      url.searchParams.delete("file");
+      if (url.searchParams.has("device")) url.searchParams.set("device", previous);
+      history.replaceState(history.state, "", url);
+      window.__deviceChangeReady = window.__deviceChangeReady.then(() => window.clearDeviceWorkspace());
+    });
   })();
 
   // === Externen Receiver jetzt erst aktivieren (wenn alles verdrahtet ist) ===
@@ -3336,31 +3414,10 @@ if 'pygame' in sys.modules:
     // --- Paket-Autoload anhand des *Rohcodes* (wie vorher) ---
     const raw = __userCodeRaw;
 
-    if (isWorkerMode()) {
-      // Worker: automatisch alle Imports erkennen und vorkonfigurieren
-      // 1) Alle Import-Wurzeln aus dem User-Code sammeln
-      const importRoots = Array.from(new Set(
-        Array.from(raw.matchAll(/^\s*from\s+([A-Za-z_][\w\.]*)\s+import|^\s*import\s+([A-Za-z_][\w\.]*)/gm))
-          .map(m => (m[1] || m[2] || "").split(".")[0])
-          .filter(Boolean)
-      ));
-
-      // 2) Alias-Mapping: Modulname → Pyodide-Paketname
-      const alias = {
-        pygame: "pygame-ce",
-        PIL: "pillow",
-      };
-
-      // 3) Auf Paketnamen mappen (Unikate)
-      const pkgs = Array.from(new Set(importRoots.map(r => alias[r] || r)));
-
-      // 4) An den Worker übergeben (idempotent)
-      if (pkgs.length) {
-        await window.pyWorkerClient?.init(pkgs);
-      }
-    } else {
+    // The worker loads imports immediately before execution, without restarting Python.
+    if (!isWorkerMode()) {
       try {
-        await window.pyodide.loadPackagesFromImports(raw, {
+        await loadImportedPackages(window.pyodide, raw, {
           messageCallback: () => { }, // Statusmeldungen stummschalten
         });
 
@@ -3446,8 +3503,6 @@ if 'pygame' in sys.modules:
 
       if (isMainMode()) {
         try { await window.pyodide.loadPackage("pygame-ce"); } catch (err) { console.error(err); }
-      } else {
-        // Worker-Fall: pygame-ce wird oben über init() geladen (falls nötig)
       }
     } else if (wantsMpl) {
       showLayer?.("mpl");
@@ -4007,6 +4062,7 @@ if 'pygame' in sys.modules:
 
   // ========== Deine neue bootPyodide() (komplett) ==========
   async function bootPyodide() {
+    const revision = window.__workspaceRevision || 0;
     const outEl = document.getElementById("output");
     outEl.innerHTML = "Lade Pyodide...<br>";
 
@@ -4227,6 +4283,7 @@ if 'pygame' in sys.modules:
       } catch { }
 
       setTimeout(() => {
+        if (revision !== (window.__workspaceRevision || 0)) return;
         const filesPanel = document.getElementById("files-panel");
         const filesHidden = filesPanel && getComputedStyle(filesPanel).display === "none";
 
@@ -4458,7 +4515,7 @@ if 'pygame' in sys.modules:
           ? `Zeile: ${parsed.line}${locNote}\n`
           : "") +
       (parsed.errorType ? `Art: ${parsed.errorType}\n` : "") +
-      (parsed.errorMessage ? `Nachricht: ${parsed.errorMessage}\n` : "");
+      (parsed.errorMessage ? `Nachricht: ${window.NetbuchPythonErrors.translate(parsed.errorType, parsed.errorMessage)}\n` : "");
 
     const block = [];
     if (snippet?.text) block.push("\nCodeausschnitt:\n" + snippet.text);
@@ -5085,6 +5142,7 @@ if 'pygame' in sys.modules:
 
   // ONE-SHOT: Arbeitsverzeichnis leeren + Ressourcen kopieren + protokollieren
   async function resetAndCopyResources(example) {
+    const revision = window.__workspaceRevision || 0;
     const outEl = document.getElementById("output");
     // === Einfache, zentrale Fehleranzeige ===
 
@@ -5101,6 +5159,7 @@ if 'pygame' in sys.modules:
     };
 
     const FS = await waitForFS();
+    if (revision !== (window.__workspaceRevision || 0)) return 0;
     if (!FS) {
       log("ℹ️ Ressourcen werden im Worker übersprungen (kein Filesystem).");
       return 0;
@@ -5134,6 +5193,7 @@ if 'pygame' in sys.modules:
         const r = await fetch(abs, { cache: "no-store" });
         if (!r.ok) { log(`❌ HTTP ${r.status}`); continue; }
         const buf = new Uint8Array(await r.arrayBuffer());
+        if (revision !== (window.__workspaceRevision || 0)) return 0;
         const name = abs.split("/").pop();              // nur Dateiname
         FS.writeFile(`/home/pyodide/${name}`, buf);     // flach ablegen
         (window.uploadedFiles ??= new Set()).add(name);  // <<< WICHTIG
@@ -5157,6 +5217,7 @@ if 'pygame' in sys.modules:
   }
 
   async function setExampleCodeInEditor(code) {
+    const revision = window.__workspaceRevision || 0;
     const text = String(code || "");
     try {
       window.__pendingUrlExampleCode = text;
@@ -5166,6 +5227,7 @@ if 'pygame' in sys.modules:
 
     const start = performance.now();
     while (performance.now() - start < 10000) {
+      if (revision !== (window.__workspaceRevision || 0)) return false;
       try {
         if (window.editor?.setValue) {
           window.editor.setValue(text);
@@ -5188,6 +5250,7 @@ if 'pygame' in sys.modules:
   // ---------------- 3) Ausgewählte Datei JETZT laden (einzeln) -------------
   // === Beispiel laden (robust: .py und .py.txt probieren, Sibling-Module einsammeln)
   async function openSelectedExampleFromList(relPath) {
+    const revision = window.__workspaceRevision || 0;
     const outEl = document.getElementById("output");
 
     // 1) Pfad aus Button/Selektion ermitteln
@@ -5212,6 +5275,7 @@ if 'pygame' in sys.modules:
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
       code = await r.text();
+      if (revision !== (window.__workspaceRevision || 0)) return;
     } catch (e) {
       outEl?.insertAdjacentHTML?.("beforeend",
         `<div class="text-danger">❌ Beispiel nicht gefunden: <code>${url}</code><br><small>${e?.message || e}</small></div>`);
@@ -5220,6 +5284,7 @@ if 'pygame' in sys.modules:
 
     // 4) Editor füllen
     const editorReady = await setExampleCodeInEditor(code);
+    if (revision !== (window.__workspaceRevision || 0)) return;
     ensureCanvasVisibleForCode(code);
     outEl?.insertAdjacentHTML?.(
       "beforeend",
@@ -5236,6 +5301,7 @@ if 'pygame' in sys.modules:
     const localMods = parseLocalImports(code);
     for (const mod of localMods) {
       const hit = await tryFetchSibling(url, mod);
+      if (revision !== (window.__workspaceRevision || 0)) return;
       if (hit && window.isMainMode && window.isMainMode()) {
         try {
           const FS = window.pyodide?.FS;
@@ -5338,7 +5404,7 @@ if 'pygame' in sys.modules:
     const desiredDevice = deviceFromQuery || deviceFromJson || deviceFromPath || "none";
 
     try {
-      window.setDevice?.(desiredDevice);
+      await window.setDevice?.(desiredDevice);
       if (!window.setDevice && typeof window.__setDeviceAndFire === "function") {
         window.__setDeviceAndFire(desiredDevice);
       }
@@ -5698,7 +5764,7 @@ if 'pygame' in sys.modules:
     const host = window.__mainPy || window.pyodide;
     if (!host) throw new Error("Python ist noch nicht bereit.");
     const { getIPadDebugWorker, getPygameDebuggerRuntime, installDebuggerFiles, checkDebuggerSuspension, collectDebuggerFiles, commitDebuggerFiles } =
-      await import(new URL("lib/debugger-runtime.js", document.baseURI).href);
+      await import(new URL("lib/debugger-runtime.js?v=numpy-autoload-13", document.baseURI).href);
     const source = extendPythonCode(code);
     if (source.split("\n").length !== code.split("\n").length) {
       throw new Error("Im Debugger bitte die Blockform repeat ...: oder eine normale for-Schleife verwenden.");
@@ -5755,7 +5821,7 @@ sorted(roots)
       py.canvas.setCanvas2D(canvas);
       py._module.canvas = canvas;
     }
-    await py.loadPackagesFromImports(code, { messageCallback: () => {} });
+    await loadImportedPackages(py, code, { messageCallback: () => {} });
     await py.runPythonAsync("import os\nos.chdir('/home/pyodide')");
     return { py, source, graphics: wantsPygame || wantsSas || wantsMpl,
       commit: files ? () => commitDebuggerFiles(host, files, collectDebuggerFiles(py)) : null };
@@ -5765,12 +5831,7 @@ sorted(roots)
   // (damit Konsole/Buttons es finden)
 
 
-  const TITLES = {
-    SyntaxError: "Syntaxfehler", IndentationError: "Einrückungsfehler", NameError: "Name nicht definiert",
-    TypeError: "Typfehler", ValueError: "Ungültiger Wert", IndexError: "Index außerhalb des Bereichs",
-    KeyError: "Unbekannter Schlüssel", ZeroDivisionError: "Division durch 0", ModuleNotFoundError: "Modul nicht gefunden",
-    ImportError: "Import-Fehler", AttributeError: "Attribut/Funktion nicht vorhanden", RuntimeError: "Laufzeitfehler"
-  };
+  const TITLES = window.NetbuchPythonErrors.titles;
   const HINTS = {
     SyntaxError: ["Fehlt ein Doppelpunkt <code>:</code>?", "Sind Klammern/Anführungszeichen korrekt geschlossen?"],
     IndentationError: ["Blöcke müssen eingerückt sein.", "Keine Tabs mit Leerzeichen mischen."],
@@ -5788,7 +5849,7 @@ sorted(roots)
   function _parseTrace(tb) {
     const i = { type: "Fehler", msg: "", file: "", line: null, col: null }; if (!tb) return i;
     const t = String(tb), L = t.trim().split(/\r?\n/); const last = (L.slice().reverse().find(l => l.trim()) || "").trim();
-    const m = last.match(/^([A-Za-z_]\w*):\s*([\s\S]*)$/); if (m) { i.type = m[1]; i.msg = m[2].trim(); } else i.msg = last;
+    const m = last.match(/^([A-Za-z_][\w.]*):\s*([\s\S]*)$/); if (m) { i.type = m[1]; i.msg = m[2].trim(); } else i.msg = last;
     const rx = /^\s*File\s+"([^"]+)",\s+line\s+(\d+)/gm; const f = [...t.matchAll(rx)];
     if (f.length) {
       let g = null; for (let j = f.length - 1; j >= 0; j--) { const n = f[j][1]; if (n.includes("<exec>") || n.includes("<stdin>")) { g = f[j]; break; } }
@@ -5806,8 +5867,9 @@ sorted(roots)
       h += `<div class="fe-row fe-care"><span class="fe-ln"></span> ${sp}^</div>`;
     } return h + "</div>";
   }
-  window.formatFriendlyPythonError = function (tb, { userCode = "", prefixLines = 0, filenameLabel = "dein Programm" } = {}) {
+  window.formatFriendlyPythonError = function (tb, { userCode = "", prefixLines = 0, filenameLabel = "dein Programm", line = null } = {}) {
     const info = _parseTrace(tb || "");
+    if (Number.isInteger(line) && line > 0) info.line = line;
     const inPrefix = Number.isInteger(info.line) && prefixLines > 0 && info.line <= prefixLines;
     const uLine = !inPrefix && Number.isInteger(info.line) ? Math.max(1, info.line - prefixLines) : null;
     const t = info.type || "", msg = info.msg || ""; let cust = { title: null, what: null, hints: [] };
@@ -5832,14 +5894,7 @@ sorted(roots)
         cust.what = "Nach „from … import“ fehlt ein Name."; cust.hints.push("z. B. <code>from jturtle import *</code>");
       }
     }
-    if (/NameError|AttributeError/.test(t)) {
-      const m = msg.match(/['"]([^'"]+)['"]/); if (m) {
-        const wrong = m[1], sug = ["print", "show", "plt", "pygame", "range", "input", "matplotlib", "forward"]
-          .find(w => Math.abs(w.length - wrong.length) <= 2 && (w[0] === wrong[0] || w.includes(wrong[0])));
-        if (sug) cust.hints.push(`Meintest du vielleicht: <code>${sug}</code>?`);
-      }
-    }
-    const title = cust.title || TITLES[t] || "Fehler", what = cust.what || _esc(msg);
+    const title = cust.title || TITLES[t] || "Fehler", what = cust.what || _esc(window.NetbuchPythonErrors.translate(t, msg));
     const hints = (cust.hints || []).concat(HINTS[t] || []).slice(0, 2);
     const where = inPrefix ? `Im <b>internem Startcode</b>.` : (dispLine ? `In <b>${_esc(filenameLabel)}</b> auf Zeile <b>${dispLine}</b>${info.col ? `, Spalte <b>${info.col}</b>` : ""}` : `In <b>${_esc(filenameLabel)}</b>.`);
     const snip = !inPrefix && dispLine ? _makeSnippet(userCode, dispLine, info.col) : "";
@@ -5854,19 +5909,20 @@ sorted(roots)
 .fe-tips{margin:2px 0 0 14px;padding:0}.fe-tips li{margin:0}.fe-details{margin-top:4px}.fe-raw{white-space:pre-wrap;font-size:11px}
 </style>`;
   };
-  window.reportPythonError = function (raw, { userCode, prefixLines } = {}) {
+  window.reportPythonError = function (raw, { userCode, prefixLines, line } = {}) {
     const out = document.getElementById("output"); if (!out) return;
     const code = typeof userCode === "string" ? userCode : (window.__lastUserCodeRaw || window.editor?.getValue?.() || "");
     const pref = Number.isInteger(prefixLines) ? prefixLines : (window.__lastPrefixOffset || 0);
     const info = _parseTrace(raw);
+    if (Number.isInteger(line) && line > 0) { info.line = line; info.file = "<exec>"; }
     // Only user-code frames can be mapped back to the editor, not library/startup code.
     if (["<exec>", "<stdin>"].includes(info.file) && info.type !== "KeyboardInterrupt") {
       window.dispatchEvent(new CustomEvent("netbuch:runtime-error", { detail: {
-        userCode: code, line: info.line - pref, message: info.type + ": " + info.msg,
+        userCode: code, line: info.line - pref, message: window.NetbuchPythonErrors.format(info.type, info.msg),
       } }));
     }
     try {
-      const html = window.formatFriendlyPythonError(String(raw || ""), { userCode: code, prefixLines: pref });
+      const html = window.formatFriendlyPythonError(String(raw || ""), { userCode: code, prefixLines: pref, line });
       out.innerHTML = html; out.scrollTop = 0;
     }
     catch (e) {

@@ -32,6 +32,7 @@ let bgColor = "#ffffff";   // Hintergrundfarbe
 let bgImg = null;          // Image-Objekt
 let bgImgSrc = "";         // zuletzt gesetzte Quelle
 let turtlespeed = 3;
+let fitToDrawing = false;
 // ------- Draw pacing (Slow/Fast) -------
 let __fastDraw = false;              // wird true, sobald hideturtle() aufgerufen wurde
 let __delayMs = 80;          // ~1 Frame Pause (16ms). Auf 0 setzen = noch schneller.
@@ -275,6 +276,45 @@ function drawPaths() {
   }
 }
 
+function drawingBounds() {
+  let bounds = null;
+  const include = (left, top, right, bottom) => {
+    if (![left, top, right, bottom].every(Number.isFinite)) return;
+    if (!bounds) bounds = { left, top, right, bottom };
+    else {
+      bounds.left = Math.min(bounds.left, left);
+      bounds.top = Math.min(bounds.top, top);
+      bounds.right = Math.max(bounds.right, right);
+      bounds.bottom = Math.max(bounds.bottom, bottom);
+    }
+  };
+  ctx.save();
+  for (const path of paths) {
+    for (const point of path.points) {
+      if (point.text) {
+        ctx.font = `${path.fontstyle || "normal"} ${path.fontsize}px ${path.fontfamily || "Arial"}`;
+        ctx.textAlign = ["center", "right"].includes(point.align) ? point.align : "left";
+        ctx.textBaseline = "bottom";
+        const metrics = ctx.measureText(point.text);
+        include(point.x - metrics.actualBoundingBoxLeft, point.y - metrics.actualBoundingBoxAscent,
+          point.x + metrics.actualBoundingBoxRight, point.y + metrics.actualBoundingBoxDescent);
+      } else if (point.r > 0) {
+        include(point.x - point.r, point.y - point.r, point.x + point.r, point.y + point.r);
+      } else if ((path.down || path.fill) && path.points.length > 1) {
+        // Include possible miter joins, not only the line's center coordinates.
+        const pad = path.down ? Math.abs(path.lineWidth) * ctx.miterLimit / 2 : 0;
+        include(point.x - pad, point.y - pad, point.x + pad, point.y + pad);
+      }
+    }
+  }
+  if (turtleVisible) {
+    const pad = TURTLE_SIZE / Math.SQRT2;
+    include(toCanvasX(x) - pad, toCanvasY(y) - pad, toCanvasX(x) + pad, toCanvasY(y) + pad);
+  }
+  ctx.restore();
+  return bounds;
+}
+
 function draw() {
   // Nur zeichnen, wenn Turtle initialisiert UND Canvas sichtbar ist
   if (!ensureInit()) return;
@@ -291,10 +331,29 @@ function draw() {
   // statt clearRect: Hintergrund (Farbe + ggf. Bild) zeichnen
   drawBackground();
 
+  ctx.save();
+  if (fitToDrawing) {
+    const bounds = drawingBounds();
+    if (bounds) {
+      const padding = 16;
+      const scale = Math.min(1,
+        Math.max(1, cssW - 2 * padding) / Math.max(1, bounds.right - bounds.left),
+        Math.max(1, cssH - 2 * padding) / Math.max(1, bounds.bottom - bounds.top));
+      const offsetX = cssW / 2 - (bounds.left + bounds.right) / 2 * scale;
+      const offsetY = cssH / 2 - (bounds.top + bounds.bottom) / 2 * scale;
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offsetX, dpr * offsetY);
+    }
+  }
   // dann Linien + Turtle darüber
   drawPaths();
   drawTurtle();
+  ctx.restore();
 }
+
+window.turtleSetFitToDrawing = function (enabled) {
+  fitToDrawing = Boolean(enabled);
+  draw();
+};
 
 function drawTurtle() {
   if (!turtleVisible || !turtleImg || !turtleImg.complete) return;
@@ -413,20 +472,7 @@ function redrawAllPaths() {
   console.log("Zeichne alle Pfade neu nach Canvas-Resize");
   console.log("Anzahl Pfade:", paths.length);
 
-  // Canvas-Auflösung aktualisieren
-  setupCanvasResolution();
-
-  // Alle Pfade mit neuen Koordinaten neu zeichnen
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  if (paths.length > 0) {
-    drawPaths();
-    console.log("Pfade neu gezeichnet");
-  } else {
-    console.log("Keine Pfade zum Zeichnen vorhanden");
-  }
-
-  drawTurtle();
+  draw();
 }
 
 // Globale Funktion für externe Aufrufe
@@ -554,14 +600,26 @@ function pendown() {
 function goto_(a, b) {
   if (!ensureInit()) return;
 
-  let px, py;
-  if (b === undefined && (Array.isArray(a) || (a && typeof a === "object"))) {
-    const arr = Array.isArray(a) ? a : [a.x, a.y];
-    px = Number(arr[0]);
-    py = Number(arr[1]);
-  } else {
-    px = Number(a);
-    py = Number(b);
+  const invalidPair = () => new TypeError("Turtle-Koordinaten: goto() erwartet zwei Zahlen oder ein Koordinatenpaar mit genau zwei Einträgen, zum Beispiel goto(100, 200) oder goto([100, 200]).");
+  let pair = [a, b];
+  if (b === undefined) {
+    // Python lists/tuples become arrays; NumPy buffers become typed arrays.
+    try { if (typeof a?.toJs === "function") a = a.toJs({ create_pyproxies: false }); }
+    catch { throw invalidPair(); }
+    if (Array.isArray(a) || ArrayBuffer.isView(a)) {
+      if (a.length !== 2) throw invalidPair();
+      pair = [a[0], a[1]];
+    } else if (a && typeof a === "object" && "x" in a && "y" in a) {
+      pair = [a.x, a.y];
+    } else throw invalidPair();
+  }
+  if (pair.some(value => Array.isArray(value) || ArrayBuffer.isView(value))) throw invalidPair();
+  const numbers = pair.map(value => {
+    try { return Number(value); } catch { return NaN; }
+  });
+  const [px, py] = numbers;
+  if (!numbers.every(Number.isFinite)) {
+    throw new RangeError("Turtle-Koordinaten: goto() erwartet zwei endliche Zahlen. Prüfe die Koordinaten; nan und inf sind nicht erlaubt.");
   }
 
   // ✅ Logik sofort

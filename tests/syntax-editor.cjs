@@ -27,6 +27,8 @@ async function check(engine, ipad) {
     let diagnostics = await source("x = 5\nif x > 0\n    print(x)\n");
     assert.equal(diagnostics.length, 1);
     assert.equal(diagnostics[0].line, 2);
+    assert.match(diagnostics[0].message, /Doppelpunkt/);
+    assert.match(diagnostics[0].originalMessage, /expected ':'/);
     assert.match(await page.locator("#syntax-status").innerText(), /Zeile 2.*SyntaxError/);
     if (ipad) assert.ok(await page.locator(".cm-lintRange-error, .cm-lintPoint-error").count() > 0);
     else {
@@ -50,13 +52,13 @@ async function check(engine, ipad) {
     assert.deepEqual(diagnostics, []);
     diagnostics = await source("from jturtle import *\npencolor('turquoise')\npensize(5)\nrepeat 12\n    repeat 6:\n        forward(100)\n        right(60)\n    right(30)\n");
     assert.equal(diagnostics[0].line, 4);
-    assert.match(diagnostics[0].message, /expected ':'/);
+    assert.match(diagnostics[0].message, /Doppelpunkt/);
     assert.equal(diagnostics[0].column, 1);
     assert.equal(diagnostics[0].endColumn, 10);
     for (const missing of ["repeat 3\n    print('ok')\n", "repeat 3 # count\n    print('ok')\n", "repeat 2 + 1\n    # body\n    print('ok')\n", "repeat 3\n"]) {
       diagnostics = await source(missing);
       assert.equal(diagnostics[0].line, 1);
-      assert.match(diagnostics[0].message, /expected ':'/);
+      assert.match(diagnostics[0].message, /Doppelpunkt/);
     }
     assert.deepEqual(await source("repeat 3 print('ok')\n"), []);
     assert.deepEqual(await source("repeat 3:\n    repeat 2:\n        print('ok')\n"), []);
@@ -103,6 +105,9 @@ async function check(engine, ipad) {
     assert.equal(diagnostics[0]?.line, 22);
     assert.match(diagnostics[0].message, /NameError.*cken/);
     assert.match(await page.locator("#output").innerText(), /Name nicht definiert/);
+    assert.match(await page.locator("#output .fe-what").innerText(), /cken.*nicht definiert/);
+    assert.doesNotMatch(await page.locator("#output .fe-what").innerText(), /is not defined/);
+    assert.match(await page.locator("#output .fe-raw").textContent(), /name 'cken' is not defined/);
     assert.match(await page.locator("#syntax-status").innerText(), /Zeile 22.*NameError/);
     if (ipad) assert.ok(await page.locator(".cm-lintRange-error, .cm-lintPoint-error").count() > 0);
     else assert.equal(await page.evaluate(() => monaco.editor.getModelMarkers({owner:"netbuch-syntax"})[0].startLineNumber), 22);
@@ -156,6 +161,9 @@ async function check(engine, ipad) {
     diagnostics = await page.evaluate(() => window.NetbuchSyntaxChecker.diagnostics);
     assert.equal(diagnostics[0].line, 1);
     assert.match(diagnostics[0].message, /NameError.*missing_debug_name/);
+    assert.match(await page.locator("#debug-status").innerText(), /nicht definiert/);
+    assert.match(await page.locator("#output .fe-what").innerText(), /missing_debug_name.*nicht definiert/);
+    assert.match(await page.locator("#output .fe-raw").textContent(), /name 'missing_debug_name' is not defined/);
     await page.locator("#debug-close").click();
     await page.locator("#debug-panel").waitFor({state:"hidden"});
     console.log(ipad ? "iPad runtime markers, mapping, repair and debugger: OK" : "Desktop runtime markers, mapping, repair and debugger: OK");
@@ -167,7 +175,7 @@ async function check(engine, ipad) {
     });
     diagnostics = await source("repeat 12\n    print('cached worker')\n");
     assert.equal(diagnostics[0].line, 1);
-    assert.match(diagnostics[0].message, /expected ':'/);
+    assert.match(diagnostics[0].message, /Doppelpunkt/);
     await page.evaluate(() => {
       window.pyWorkerClient.checkSyntax = window.__originalSyntaxCheck;
       delete window.__originalSyntaxCheck;
